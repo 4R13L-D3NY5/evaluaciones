@@ -23,7 +23,8 @@ import {
   RolExamenService,
   RolExamenResponse,
   AuditoriaRolExamen,
-  ConciliacionEntregaResponse
+  ConciliacionEntregaResponse,
+  ConsultaCuotasEstudianteResponse
 } from '../../core/services/rol-examen.service';
 import { CartillasOmrService, PreparacionCartillasOmr, CartillaOmr } from '../../core/services/cartillas-omr.service';
 import { ConfiguracionEvaluacionesService } from '../../core/services/configuracion-evaluaciones.service';
@@ -193,6 +194,16 @@ interface CampusDisponible extends Campus {
               class="h-10 w-10 rounded-xl bg-card border border-purple-200 text-purple-700 hover:bg-purple-50 flex items-center justify-center shadow-xs transition-colors cursor-pointer">
               <i class="pi pi-list-check text-base"></i>
             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
           }
           @if (esConsultaAcademica()) {
             <span class="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-[10px] font-black uppercase tracking-wide text-indigo-800">
@@ -206,6 +217,16 @@ interface CampusDisponible extends Campus {
             <span>Generar reporte PDF (diario)</span>
           </button>
 
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
+
           <button 
             (click)="generarActaConsolidadaMateriasConRegularizaciones()"
             class="bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
@@ -218,6 +239,16 @@ interface CampusDisponible extends Campus {
               </span>
             }
           </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
         </div>
       </div>
 
@@ -346,6 +377,16 @@ interface CampusDisponible extends Campus {
                 class="bg-muted hover:bg-border text-muted-foreground p-2 rounded-xl text-xs transition-colors shrink-0 cursor-pointer">
                 <i class="pi pi-filter-slash"></i>
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
           </div>
 
@@ -365,6 +406,16 @@ interface CampusDisponible extends Campus {
               <button (click)="busquedaTexto = ''; actualizarFiltros()" class="absolute right-3 top-2.5 text-muted-foreground hover:text-foreground text-xs cursor-pointer">
                 <i class="pi pi-times"></i>
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             }
           </div>
         </div>
@@ -380,6 +431,16 @@ interface CampusDisponible extends Campus {
             Todos
           </button>
 
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
+
           @for (etapa of listaEtapas; track etapa) {
             <button 
               [class]="isEstadoSeleccionado(etapa) ? 'bg-purple-700 text-white font-black shadow-2xs ring-2 ring-purple-300' : 'bg-muted text-foreground hover:bg-muted/80 font-bold'"
@@ -387,6 +448,16 @@ interface CampusDisponible extends Campus {
               class="px-3.5 py-1 rounded-full text-xs transition-all cursor-pointer">
               {{ etapa }}
             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
           }
         </div>
 
@@ -418,6 +489,16 @@ interface CampusDisponible extends Campus {
                 <i class="pi pi-calendar"></i>
                 <span>Ver todas las fechas programadas</span>
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
           </div>
         } @else {
@@ -549,6 +630,16 @@ interface CampusDisponible extends Campus {
                               <i [class]="getPasoIcon(item, st)" class="text-xs"></i>
                             </button>
 
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
+
                             <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/tooltip:flex flex-col items-center z-50 pointer-events-none animate-fade-in">
                               <div class="bg-slate-900 text-white text-[10px] font-bold py-1 px-2.5 rounded-lg shadow-xl whitespace-nowrap text-center">
                                 <div class="font-extrabold text-amber-300">{{ st.label }}</div>
@@ -587,6 +678,16 @@ interface CampusDisponible extends Campus {
                             </span>
                           }
                         </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                         <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/cartillas:flex flex-col items-center z-50 pointer-events-none">
                           <div class="bg-slate-900 text-white text-[10px] font-bold py-2 px-2.5 rounded-lg shadow-xl whitespace-nowrap">
                             <div class="font-extrabold text-white mb-1">Estado de impresión</div>
@@ -614,6 +715,16 @@ interface CampusDisponible extends Campus {
                               class="h-7 w-7 rounded-lg text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 flex items-center justify-center transition-colors cursor-pointer">
                               <i class="pi pi-file-word text-xs"></i>
                             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                             <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/documento:flex flex-col items-center z-50 pointer-events-none">
                               <span class="bg-slate-900 text-white text-[10px] font-bold py-1 px-2 rounded-lg shadow-lg whitespace-nowrap">
                                 Examen oficial (.doc/.docx)
@@ -628,6 +739,16 @@ interface CampusDisponible extends Campus {
                               class="h-7 w-7 rounded-lg text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 flex items-center justify-center transition-colors cursor-pointer">
                               <i class="pi pi-file-pdf text-xs"></i>
                             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                             <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/documento:flex flex-col items-center z-50 pointer-events-none">
                               <span class="bg-slate-900 text-white text-[10px] font-bold py-1 px-2 rounded-lg shadow-lg whitespace-nowrap">
                                 Examen PDF oficial
@@ -646,6 +767,16 @@ interface CampusDisponible extends Campus {
                               class="h-7 w-7 rounded-lg text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 flex items-center justify-center transition-colors cursor-pointer">
                               <i class="pi pi-print text-xs"></i>
                             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                             <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/patronDocumento:flex flex-col items-center z-50 pointer-events-none">
                               <span class="bg-slate-900 text-white text-[10px] font-bold py-1 px-2 rounded-lg shadow-lg whitespace-nowrap">Patrones · firma y sello</span>
                               <div class="w-2 h-2 bg-slate-900 rotate-45 -mt-1"></div>
@@ -659,6 +790,16 @@ interface CampusDisponible extends Campus {
                               class="h-7 w-7 rounded-lg text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 flex items-center justify-center transition-colors cursor-pointer">
                               <i class="pi pi-eye text-xs"></i>
                             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                             <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/auditoriaPatron:flex flex-col items-center z-50 pointer-events-none">
                               <span class="bg-slate-900 text-white text-[10px] font-bold py-1 px-2 rounded-lg shadow-lg whitespace-nowrap">Auditoría · previsualizar origen</span>
                               <div class="w-2 h-2 bg-slate-900 rotate-45 -mt-1"></div>
@@ -675,6 +816,16 @@ interface CampusDisponible extends Campus {
                               class="h-7 w-7 rounded-lg text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 flex items-center justify-center transition-colors cursor-pointer">
                               <i class="pi pi-list-check text-xs"></i>
                             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                             <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/listaEntregaDoc:flex flex-col items-center z-50 pointer-events-none">
                               <span class="bg-slate-900 text-white text-[10px] font-bold py-1 px-2 rounded-lg shadow-lg whitespace-nowrap">
                                 Planilla Control de Habilitados (Oficio)
@@ -693,6 +844,16 @@ interface CampusDisponible extends Campus {
                               class="h-7 w-7 rounded-lg text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-300 flex items-center justify-center transition-colors cursor-pointer shadow-xs">
                               <i class="pi pi-file-check text-xs"></i>
                             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                             <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/actaConciliacion:flex flex-col items-center z-50 pointer-events-none">
                               <span class="bg-slate-900 text-white text-[10px] font-bold py-1 px-2 rounded-lg shadow-lg whitespace-nowrap">
                                 Acta de Regularizaciones (Con Marcas)
@@ -718,6 +879,16 @@ interface CampusDisponible extends Campus {
                             class="h-7 w-7 rounded-lg bg-muted hover:bg-border text-foreground border border-border flex items-center justify-center cursor-pointer transition-colors">
                                <i class="pi pi-clock text-xs"></i>
                           </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                           <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/bitacora:flex flex-col items-center z-50 pointer-events-none">
                             <span class="bg-slate-900 text-white text-[10px] font-bold py-1 px-2 rounded-lg shadow-lg whitespace-nowrap">
                               Bitácora de Trazabilidad
@@ -736,6 +907,16 @@ interface CampusDisponible extends Campus {
                               class="h-7 w-7 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 flex items-center justify-center cursor-pointer transition-colors">
                               <i class="pi pi-file-edit text-xs"></i>
                             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                             <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/conciliacionBtn:flex flex-col items-center z-50 pointer-events-none">
                               <span class="bg-slate-900 text-white text-[10px] font-bold py-1 px-2 rounded-lg shadow-lg whitespace-nowrap">
                                 Conciliación de Pagos en Caja
@@ -755,6 +936,16 @@ interface CampusDisponible extends Campus {
                               class="h-7 w-7 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 flex items-center justify-center cursor-pointer transition-colors">
                               <i class="pi pi-sitemap text-xs"></i>
                             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                             <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/configuracion:flex flex-col items-center z-50 pointer-events-none">
                               <span class="bg-slate-900 text-white text-[10px] font-bold py-1 px-2 rounded-lg shadow-lg whitespace-nowrap">Variantes y patrones guardados</span>
                               <div class="w-2 h-2 bg-slate-900 rotate-45 -mt-1"></div>
@@ -772,6 +963,16 @@ interface CampusDisponible extends Campus {
                               class="h-7 w-7 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center cursor-pointer transition-colors">
                               <i class="pi pi-chart-bar text-xs"></i>
                             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                             <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/notas:flex flex-col items-center z-50 pointer-events-none">
                               <span class="bg-slate-900 text-white text-[10px] font-bold py-1 px-2 rounded-lg shadow-lg whitespace-nowrap">Notas y escaneados OMR</span>
                               <div class="w-2 h-2 bg-slate-900 rotate-45 -mt-1"></div>
@@ -789,6 +990,16 @@ interface CampusDisponible extends Campus {
                               class="h-7 w-7 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 flex items-center justify-center cursor-pointer transition-colors">
                               <i class="pi pi-pencil text-xs"></i>
                             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                             <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/notasDocente:flex flex-col items-center z-50 pointer-events-none">
                               <span class="bg-slate-900 text-white text-[10px] font-bold py-1 px-2 rounded-lg shadow-lg whitespace-nowrap">{{ puedeEditarNotasDocente(item) ? 'Cargar notas del docente' : 'Ver notas registradas' }}</span>
                               <div class="w-2 h-2 bg-slate-900 rotate-45 -mt-1"></div>
@@ -805,6 +1016,16 @@ interface CampusDisponible extends Campus {
                               class="h-7 w-7 rounded-lg bg-cyan-50 hover:bg-cyan-100 text-cyan-700 border border-cyan-200 flex items-center justify-center cursor-pointer transition-colors">
                               <i class="pi pi-chart-bar text-xs"></i>
                             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                             <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/resultadosVirtuales:flex flex-col items-center z-50 pointer-events-none">
                               <span class="bg-slate-900 text-white text-[10px] font-bold py-1 px-2 rounded-lg shadow-lg whitespace-nowrap">Resultados y respuestas virtuales</span>
                               <div class="w-2 h-2 bg-slate-900 rotate-45 -mt-1"></div>
@@ -823,6 +1044,16 @@ interface CampusDisponible extends Campus {
                               class="h-7 w-7 rounded-lg border flex items-center justify-center cursor-pointer transition-colors shadow-2xs">
                               <i class="pi pi-cloud-upload text-xs"></i>
                             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                             <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/sincronizarSea:flex flex-col items-center z-50 pointer-events-none">
                               <span class="bg-slate-900 text-white text-[10px] font-bold py-1 px-2 rounded-lg shadow-lg whitespace-nowrap">
                                 {{ item.sincronizadoSea ? 'Re-sincronizar notas con SEA (Actas)' : 'Sincronizar notas con SEA (Actas)' }}
@@ -840,6 +1071,16 @@ interface CampusDisponible extends Campus {
                               class="h-7 w-7 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 flex items-center justify-center cursor-pointer transition-colors shadow-2xs">
                               <i class="pi pi-refresh text-xs"></i>
                             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                             <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/reestablecer:flex flex-col items-center z-50 pointer-events-none">
                               <span class="bg-rose-950 text-rose-100 text-[10px] font-bold py-1 px-2 rounded-lg shadow-lg whitespace-nowrap">
                                 Restablecer a Validado (Obliga Motivo)
@@ -858,6 +1099,16 @@ interface CampusDisponible extends Campus {
                               aria-label="Restaurar examen a su estado previo">
                               <i class="pi pi-undo text-xs"></i>
                             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                             <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/restaurar:flex flex-col items-center z-50 pointer-events-none">
                               <span class="bg-emerald-950 text-emerald-100 text-[10px] font-bold py-1 px-2 rounded-lg shadow-lg whitespace-nowrap">
                                 Restaurar a {{ item.estadoPrevioRestablecimiento || 'Entregado' }}
@@ -877,6 +1128,16 @@ interface CampusDisponible extends Campus {
                               class="h-7 w-7 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 flex items-center justify-center cursor-pointer transition-colors shadow-2xs">
                               <i class="pi pi-history text-xs"></i>
                             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                             <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/historialGen:flex flex-col items-center z-50 pointer-events-none">
                               <span class="bg-slate-900 text-white text-[10px] font-bold py-1 px-2 rounded-lg shadow-lg whitespace-nowrap">
                                 Historial de Generaciones (Restaurar)
@@ -924,6 +1185,16 @@ interface CampusDisponible extends Campus {
               <button (click)="cerrarModalValidar()" class="text-muted-foreground hover:text-foreground text-sm cursor-pointer">
                 <i class="pi pi-times"></i>
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
 
             <div class="space-y-3 text-xs">
@@ -958,12 +1229,32 @@ interface CampusDisponible extends Campus {
                 Cancelar
               </button>
 
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
+
               <button 
                 (click)="confirmarValidacionDocente()" 
                 class="px-5 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-black shadow-xs cursor-pointer flex items-center gap-1.5">
                 <i class="pi pi-shield"></i>
                 <span>Confirmar y Pasar a 'Validado'</span>
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
 
           </div>
@@ -992,6 +1283,16 @@ interface CampusDisponible extends Campus {
               <button (click)="cerrarModalParametrizacion()" class="text-muted-foreground hover:text-foreground text-sm cursor-pointer">
                 <i class="pi pi-times"></i>
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
 
             <div class="space-y-4 text-xs">
@@ -1170,6 +1471,16 @@ interface CampusDisponible extends Campus {
                 Cancelar
               </button>
 
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
+
               <button 
                 (click)="ejecutarGeneracionVariantes()" 
                 [disabled]="consultandoSalaVirtual() || generandoTypst() || cargandoEstudiantesInscritos()"
@@ -1177,6 +1488,16 @@ interface CampusDisponible extends Campus {
                 <i class="pi" [class.pi-spin]="consultandoSalaVirtual()" [class.pi-spinner]="consultandoSalaVirtual()" [class.pi-desktop]="!consultandoSalaVirtual() && evaluacionSeleccionadaParaParametrizar()?.modalidad === 'VIRTUAL'" [class.pi-bolt]="!consultandoSalaVirtual() && evaluacionSeleccionadaParaParametrizar()?.modalidad !== 'VIRTUAL'"></i>
                 <span>{{ consultandoSalaVirtual() ? 'Consultando sala existente...' : (evaluacionSeleccionadaParaParametrizar()?.modalidad === 'VIRTUAL' ? 'Preparar sala virtual y accesos' : 'Generar examen PDF (variantes según la nómina)') }}</span>
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
 
           </div>
@@ -1223,6 +1544,16 @@ interface CampusDisponible extends Campus {
                     <i class="pi" [class.pi-spin]="descargandoDocumentoSinCartilla()" [class.pi-spinner]="descargandoDocumentoSinCartilla()" [class.pi-download]="!descargandoDocumentoSinCartilla()"></i>
                     {{ descargandoDocumentoSinCartilla() ? 'Descargando...' : 'Descargar archivo del examen' }}
                   </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                   @if (archivoSinCartillaDescargado()) {
                     <p class="mt-2 flex items-center gap-1.5 text-[11px] font-bold text-emerald-700"><i class="pi pi-check-circle"></i>Archivo descargado. Ya puede imprimirlo.</p>
                   }
@@ -1241,6 +1572,16 @@ interface CampusDisponible extends Campus {
                 <i class="pi" [class.pi-spin]="confirmandoImpresionSinCartilla()" [class.pi-spinner]="confirmandoImpresionSinCartilla()" [class.pi-check]="!confirmandoImpresionSinCartilla()"></i>
                 {{ confirmandoImpresionSinCartilla() ? 'Confirmando...' : 'Aceptar y pasar a Impreso' }}
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
           </div>
         </div>
@@ -1345,6 +1686,16 @@ interface CampusDisponible extends Campus {
                         <i class="pi" [class.pi-spin]="emitiendoTokenGrupoVirtual()" [class.pi-spinner]="emitiendoTokenGrupoVirtual()" [class.pi-key]="!emitiendoTokenGrupoVirtual()"></i>
                         {{ emitiendoTokenGrupoVirtual() ? 'Emitiendo token...' : 'Emitir token grupal' }}
                       </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                     }
                   </div>
 
@@ -1360,14 +1711,44 @@ interface CampusDisponible extends Campus {
                             <i class="pi pi-copy text-sm"></i>
                             <span>Copiar datos para estudiantes</span>
                           </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                           <button (click)="copiarSoloToken()" class="rounded-xl border border-indigo-200 bg-white hover:bg-indigo-50 text-indigo-700 px-3 py-2.5 text-xs font-bold transition cursor-pointer flex items-center gap-1.5" title="Copiar únicamente el PIN de 6 dígitos">
                             <i class="pi pi-key text-xs"></i>
                             <span>Solo PIN</span>
                           </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                           <button (click)="emitirTokenGrupoDesdeLista()" [disabled]="emitiendoTokenGrupoVirtual()" class="rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 px-3 py-2.5 text-xs font-bold transition cursor-pointer flex items-center gap-1" title="Generar un nuevo token para este grupo">
                             <i class="pi pi-refresh text-xs"></i>
                             <span>Renovar</span>
                           </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                         </div>
                       </div>
 
@@ -1473,6 +1854,16 @@ interface CampusDisponible extends Campus {
                   <span class="text-[10px] opacity-80 leading-snug">Vuelve a Validado para cambiar el ratio y regenerar.</span>
                 </button>
 
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
+
                 <button type="button"
                         (click)="tipoRestablecimientoVirtual = 'incidencia'"
                         [class]="tipoRestablecimientoVirtual === 'incidencia' ? 'border-amber-400 bg-amber-500/10 text-amber-800 font-black shadow-2xs' : 'border-border bg-card text-muted-foreground font-semibold hover:border-muted-foreground/40'"
@@ -1483,6 +1874,16 @@ interface CampusDisponible extends Campus {
                   </div>
                   <span class="text-[10px] opacity-80 leading-snug">Conserva respuestas y reabre la misma sala.</span>
                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
               </div>
 
               @if (tipoRestablecimientoVirtual === 'ratio') {
@@ -1508,6 +1909,16 @@ interface CampusDisponible extends Campus {
                 <i class="pi" [class.pi-spin]="creandoSalaVirtual()" [class.pi-spinner]="creandoSalaVirtual()" [class.pi-refresh]="!creandoSalaVirtual()"></i> 
                 {{ creandoSalaVirtual() ? 'Procesando...' : (tipoRestablecimientoVirtual === 'ratio' ? 'Restablecer y Redefinir Ratio' : 'Confirmar Reanudación') }}
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
           </div>
         </div>
@@ -1530,6 +1941,16 @@ interface CampusDisponible extends Campus {
               <button (click)="cerrarSupervisionCola()" aria-label="Cerrar supervisión de cola" title="Cerrar" class="h-8 w-8 rounded-lg text-white/70 hover:text-white hover:bg-white/10 flex items-center justify-center cursor-pointer">
                 <i class="pi pi-times"></i>
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
 
             <div class="p-5 space-y-4">
@@ -1546,6 +1967,16 @@ interface CampusDisponible extends Campus {
                 <button (click)="refrescarCola()" [disabled]="cargandoCola()" title="Actualizar cola" aria-label="Actualizar cola" class="h-8 w-8 rounded-lg border border-border text-muted-foreground hover:text-purple-700 hover:bg-purple-50 flex items-center justify-center cursor-pointer disabled:opacity-50">
                   <i class="pi pi-refresh" [class.pi-spin]="cargandoCola()"></i>
                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
               </div>
 
               @if (errorCola()) {
@@ -1616,6 +2047,16 @@ interface CampusDisponible extends Campus {
               <button (click)="cerrarModalHistorialGeneraciones()" [disabled]="restaurandoGeneracion()" aria-label="Cerrar historial" title="Cerrar" class="h-8 w-8 rounded-lg text-white/70 hover:text-white hover:bg-white/10 flex items-center justify-center cursor-pointer disabled:opacity-40">
                 <i class="pi pi-times"></i>
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
 
             <!-- Body scrollable -->
@@ -1687,6 +2128,16 @@ interface CampusDisponible extends Campus {
                             <span>{{ jobIdExpandido() === job.jobId ? 'Ocultar nómina' : 'Ver nómina (' + job.totalEstudiantes + ')' }}</span>
                           </button>
 
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
+
                           @if (!job.esVersionActiva) {
                             <button
                               (click)="restaurarVersionGeneracion(job)"
@@ -1695,6 +2146,16 @@ interface CampusDisponible extends Campus {
                               <i class="pi" [class.pi-spin]="restaurandoGeneracion()" [class.pi-spinner]="restaurandoGeneracion()" [class.pi-undo]="!restaurandoGeneracion()"></i>
                               <span>Restaurar esta versión</span>
                             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                           } @else {
                             <div class="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-black flex items-center gap-1.5">
                               <i class="pi pi-check"></i>
@@ -1749,6 +2210,16 @@ interface CampusDisponible extends Campus {
               <button (click)="cerrarModalHistorialGeneraciones()" [disabled]="restaurandoGeneracion()" class="px-4 py-2 rounded-xl border border-border bg-card hover:bg-muted text-xs font-bold text-foreground cursor-pointer disabled:opacity-50">
                 Cerrar
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
           </div>
         </div>
@@ -1791,6 +2262,16 @@ interface CampusDisponible extends Campus {
                     <span>Cuadernillo de examen</span>
                 </button>
 
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
+
                 <button 
                   (click)="tabVisorActiva.set('patron')"
                   [class]="tabVisorActiva() === 'patron' ? 'bg-purple-700 text-white font-black shadow-xs' : 'text-white/70 hover:text-white'"
@@ -1798,6 +2279,16 @@ interface CampusDisponible extends Campus {
                   <i class="pi pi-check-square"></i>
                   <span>Patrón oficial</span>
                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
               </div>
 
               <!-- Acciones heredadas del visor; el flujo actual abre únicamente el PDF generado. -->
@@ -1810,6 +2301,16 @@ interface CampusDisponible extends Campus {
                   <span>Abrir PDF oficial</span>
                 </button>
 
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
+
                 <!-- Botón 2: Imprimir Ventana Limpia -->
                 <button 
                   (click)="imprimirVentanaLimpia()"
@@ -1818,11 +2319,31 @@ interface CampusDisponible extends Campus {
                   <span>Imprimir Cuadernillo</span>
                 </button>
 
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
+
                 <button 
                   (click)="cerrarVisorExamen()" 
                   class="text-white/80 hover:text-white p-2 text-base cursor-pointer">
                   <i class="pi pi-times"></i>
                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
               </div>
             </div>
 
@@ -1849,6 +2370,16 @@ interface CampusDisponible extends Campus {
                   <i class="pi pi-print"></i>
                   <span>Cuadernillo Master de Impresión (Todos los Estudiantes)</span>
                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
               </div>
 
               <!-- Archivos Oficiales en Carpeta Bases -->
@@ -1860,12 +2391,32 @@ interface CampusDisponible extends Campus {
                   <span>Patrón PDF</span>
                 </button>
 
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
+
                 <button 
                   (click)="descargarRemarkExcelOficial()"
                   class="bg-card border border-border hover:bg-muted px-2.5 py-1 rounded-lg text-foreground flex items-center gap-1 text-[11px]">
                   <i class="pi pi-file-excel text-emerald-600"></i>
                   <span>Remark Excel</span>
                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
               </div>
             </div>
 
@@ -2093,6 +2644,16 @@ interface CampusDisponible extends Campus {
                         <i class="pi pi-file-pdf"></i>
                         <span>Abrir patrón PDF oficial</span>
                       </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                       
                       <button 
                         (click)="descargarRemarkExcelOficial()"
@@ -2100,6 +2661,16 @@ interface CampusDisponible extends Campus {
                         <i class="pi pi-file-excel"></i>
                         <span>Exportar Remark Excel (.xlsx)</span>
                       </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                     </div>
                   </div>
                 }
@@ -2119,17 +2690,47 @@ interface CampusDisponible extends Campus {
                   <i class="pi pi-file-pdf"></i>
                   <span>Abrir PDF oficial</span>
                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                 <button 
                   (click)="imprimirVentanaLimpia()"
                   class="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-xs">
                   <i class="pi pi-print"></i>
                   <span>Imprimir</span>
                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                 <button 
                   (click)="cerrarVisorExamen()"
                   class="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold cursor-pointer">
                   Cerrar Visor
                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
               </div>
             </div>
 
@@ -2201,6 +2802,16 @@ interface CampusDisponible extends Campus {
               <button [disabled]="restaurando()" (click)="confirmarRestauracion()" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-xs disabled:opacity-50 cursor-pointer">
                 {{ restaurando() ? 'Restaurando...' : ('Confirmar Restauración a ' + (evaluacionSeleccionadaParaRestaurar()?.estadoPrevioRestablecimiento || 'Entregado')) }}
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
           </div>
         </div>
@@ -2252,6 +2863,16 @@ interface CampusDisponible extends Campus {
                         <button (click)="solicitarRestauracion(evaluacionSeleccionadaParaBitacora()!)" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black cursor-pointer shadow-xs transition-colors">
                           <i class="pi pi-undo text-[10px]"></i> Restaurar a {{ evento.etapaOrigen || 'Entregado' }}
                         </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                       </div>
                     }
                   </div>
@@ -2276,6 +2897,16 @@ interface CampusDisponible extends Campus {
                   <i class="pi pi-file-pdf"></i>
                   <span>Generar PDF</span>
                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                 <button (click)="cerrarModalReporteDiario()" class="text-white/80 hover:text-white p-2 text-base cursor-pointer"><i class="pi pi-times"></i></button>
               </div>
             </div>
@@ -2341,6 +2972,16 @@ interface CampusDisponible extends Campus {
                           <i class="pi" [class.pi-spin]="sincronizandoNomina()" [class.pi-spinner]="sincronizandoNomina()" [class.pi-sync]="!sincronizandoNomina()"></i>
                           <span>{{ sincronizandoNomina() ? 'Sincronizando...' : 'Sincronizar nómina (Toma de grupos)' }}</span>
                         </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                         @if (esEntornoLocal && (esResponsableEvaluaciones() || esAdministradorSistema())) {
                           <button
                             (click)="simularRezagadoParaPruebas()"
@@ -2350,6 +2991,16 @@ interface CampusDisponible extends Campus {
                             <i class="pi" [class.pi-spin]="simulandoRezagado()" [class.pi-spinner]="simulandoRezagado()" [class.pi-user-plus]="!simulandoRezagado()"></i>
                             <span>{{ simulandoRezagado() ? 'Simulando...' : '+ Simular rezagado (Pruebas)' }}</span>
                           </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                         }
                         <span class="px-2.5 py-1 rounded-full bg-background border border-border text-[10px] font-black text-muted-foreground">{{ preparacion.totalCartillas }} registros</span>
                       </div>
@@ -2382,6 +3033,16 @@ interface CampusDisponible extends Campus {
                                 <i class="pi pi-file-pdf"></i>
                                 <span>Examen</span>
                               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                             } @else {
                               <button
                                 (click)="abrirModalGenerarExamen(estudiante)"
@@ -2391,6 +3052,16 @@ interface CampusDisponible extends Campus {
                                 <i class="pi pi-file-plus"></i>
                                 <span>Generar</span>
                               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                             }
                           } @else {
                             <span class="text-[10px] text-muted-foreground">—</span>
@@ -2472,6 +3143,16 @@ interface CampusDisponible extends Campus {
               <button (click)="cerrarModalGenerarExamen()" [disabled]="generandoExamenIndividual()" class="text-muted-foreground hover:text-foreground cursor-pointer disabled:opacity-50">
                 <i class="pi pi-times"></i>
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
 
             <div class="p-5 space-y-4">
@@ -2536,6 +3217,16 @@ interface CampusDisponible extends Campus {
                             <span class="text-[10px] text-muted-foreground">Ya generada</span>
                           }
                         </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                       }
                     </div>
                   </div>
@@ -2577,6 +3268,16 @@ interface CampusDisponible extends Campus {
                         }
                       </div>
                     </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                   </div>
                 </div>
               }
@@ -2596,6 +3297,16 @@ interface CampusDisponible extends Campus {
                 class="px-4 py-2 rounded-xl border border-border bg-background hover:bg-muted text-xs font-bold text-foreground cursor-pointer disabled:opacity-50">
                 Cancelar
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
               <button
                 (click)="confirmarGeneracionExamenIndividual()"
                 [disabled]="generandoExamenIndividual() || (!esModoNuevaVariante() && !varianteSeleccionada())"
@@ -2603,6 +3314,16 @@ interface CampusDisponible extends Campus {
                 <i class="pi" [class.pi-spin]="generandoExamenIndividual()" [class.pi-spinner]="generandoExamenIndividual()" [class.pi-file-pdf]="!generandoExamenIndividual()"></i>
                 <span>{{ generandoExamenIndividual() ? 'Generando examen...' : ('Generar Cuadernillo Tipo ' + (esModoNuevaVariante() ? siguienteVarianteNueva() : varianteSeleccionada())) }}</span>
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
           </div>
         </div>
@@ -2845,6 +3566,16 @@ interface CampusDisponible extends Campus {
                         </span>
                       }
                     </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                   }
                 </div>
               </div>
@@ -2982,6 +3713,16 @@ interface CampusDisponible extends Campus {
                                 [class.border-border]="filtroVarianteOmr() !== 'TODAS'">
                           Todas ({{ resultado.resultados?.length || 0 }})
                         </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                         @for (itemVar of resumenVariantesLote(); track itemVar.variante) {
                           <button type="button"
                                   (click)="filtroVarianteOmr.set(itemVar.variante)"
@@ -2995,6 +3736,16 @@ interface CampusDisponible extends Campus {
                             <span>Var {{ itemVar.variante }}</span>
                             <span class="px-1 rounded-full text-[9px]" [class.bg-indigo-800]="filtroVarianteOmr() === itemVar.variante" [class.bg-indigo-200]="filtroVarianteOmr() !== itemVar.variante">{{ itemVar.conteo }}</span>
                           </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                         }
                       </div>
                     }
@@ -3010,10 +3761,30 @@ interface CampusDisponible extends Campus {
                           </span>
                         }
                       </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                       <button type="button" (click)="recalibrarLoteCompletoConPatronActual(true)" [disabled]="recalibrandoLoteMemoria()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer flex items-center gap-1.5 shadow-2xs transition-colors disabled:opacity-50" title="Recalcular notas del lote en memoria según el patrón y anulaciones vigentes">
                         <i class="pi" [class.pi-spin]="recalibrandoLoteMemoria()" [class.pi-spinner]="recalibrandoLoteMemoria()" [class.pi-bolt]="!recalibrandoLoteMemoria()"></i>
                         <span>Recalibrar notas</span>
                       </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                     }
                     <span class="text-[10px] font-black px-2.5 py-1 rounded-full" [class.bg-emerald-100]="todasPaginasCalificadas(resultado)" [class.text-emerald-800]="todasPaginasCalificadas(resultado)" [class.bg-amber-100]="!todasPaginasCalificadas(resultado)" [class.text-amber-900]="!todasPaginasCalificadas(resultado)">{{ todasPaginasCalificadas(resultado) ? 'LISTO PARA CALIFICAR' : 'REQUIERE REVISIÓN MANUAL' }}</span>
                   </div>
@@ -3090,10 +3861,30 @@ interface CampusDisponible extends Campus {
                                 <button (click)="recalibrarPaginaOmr(lectura)" [disabled]="!codigoOmr(lectura) || recalibrandoOmr()[lectura.pagina]" class="flex-1 rounded-md bg-indigo-700 px-2 py-1.5 text-[10px] font-black text-white cursor-pointer hover:bg-indigo-800 disabled:opacity-50 disabled:cursor-not-allowed">
                                   <i class="pi mr-1" [class.pi-spin]="recalibrandoOmr()[lectura.pagina]" [class.pi-spinner]="recalibrandoOmr()[lectura.pagina]" [class.pi-refresh]="!recalibrandoOmr()[lectura.pagina]"></i>{{ recalibrandoOmr()[lectura.pagina] ? 'Validando...' : 'Validar y recalibrar' }}
                                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                                 @if (puedeAnularExamenEstudiante() && lectura.codigoEstudiante) {
                                   <button type="button" (click)="abrirAnulacionExamenEstudiante({ codigo: lectura.codigoEstudiante, nombre: lectura.estudianteNombre || undefined, anulado: lectura.estadoCalificacion === 'ANULADO', pagina: lectura.pagina })" class="rounded-md border px-2 py-1.5 text-[10px] font-black cursor-pointer transition-colors" [class.border-rose-300]="lectura.estadoCalificacion !== 'ANULADO'" [class.bg-rose-50]="lectura.estadoCalificacion !== 'ANULADO'" [class.text-rose-700]="lectura.estadoCalificacion !== 'ANULADO'" [class.hover:bg-rose-100]="lectura.estadoCalificacion !== 'ANULADO'" [class.border-slate-300]="lectura.estadoCalificacion === 'ANULADO'" [class.bg-slate-100]="lectura.estadoCalificacion === 'ANULADO'" [class.text-slate-700]="lectura.estadoCalificacion === 'ANULADO'" [class.hover:bg-slate-200]="lectura.estadoCalificacion === 'ANULADO'" [title]="lectura.estadoCalificacion === 'ANULADO' ? 'Restaurar examen' : 'Anular examen'">
                                     <i class="pi" [class.pi-ban]="lectura.estadoCalificacion !== 'ANULADO'" [class.pi-replay]="lectura.estadoCalificacion === 'ANULADO'"></i> {{ lectura.estadoCalificacion === 'ANULADO' ? 'Restaurar' : 'Anular' }}
                                   </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                                 }
                               </div>
                             </div>
@@ -3152,6 +3943,16 @@ interface CampusDisponible extends Campus {
                                         [class.text-muted-foreground]="tabActualRespuestas(lectura.pagina) !== '1-40'">
                                   Preguntas 1 al 40
                                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                                 <button type="button"
                                         (click)="cambiarTabRespuestas(lectura.pagina, '41-60')"
                                         class="px-3 py-1 rounded-lg text-xs font-black cursor-pointer transition-colors"
@@ -3164,6 +3965,16 @@ interface CampusDisponible extends Campus {
                                     <span class="ml-1 px-1.5 py-0.5 rounded-full text-[9px] bg-indigo-200 text-indigo-900 font-extrabold">{{ preguntasColumna3(lectura).length }}</span>
                                   }
                                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                                 @if (obtenerVarianteEstudiante(lectura); as varEst) {
                                   <span class="ml-1 px-2.5 py-0.5 rounded-md text-[10px] font-black bg-indigo-50 border border-indigo-200 text-indigo-950 flex items-center gap-1">
                                     <i class="pi pi-check-circle text-indigo-600 text-[9px]"></i>
@@ -3282,6 +4093,16 @@ interface CampusDisponible extends Campus {
               <button type="button" (click)="cerrarGestionPatronesAnulaciones()" aria-label="Cerrar modal" class="h-8 w-8 rounded-lg text-white/70 hover:text-white hover:bg-white/10 flex items-center justify-center cursor-pointer">
                 <i class="pi pi-times"></i>
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
 
             <!-- Modal Content -->
@@ -3300,6 +4121,16 @@ interface CampusDisponible extends Campus {
                   <button type="button" (click)="evaluacionSeleccionadaOmr() && cargarPatronGestion(evaluacionSeleccionadaOmr()!.id)" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-black cursor-pointer">
                     Reintentar
                   </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                 </div>
               } @else {
                 @if (patronGestionOmr(); as patron) {
@@ -3319,6 +4150,16 @@ interface CampusDisponible extends Campus {
                       <i class="pi" [class.pi-spin]="recalibrandoLoteMemoria()" [class.pi-spinner]="recalibrandoLoteMemoria()" [class.pi-bolt]="!recalibrandoLoteMemoria()"></i>
                       <span>Recalibrar notas del lote ({{ resultadoCalificacionOmr()?.resultados?.length }} cartillas)</span>
                     </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                   }
                 </div>
 
@@ -3345,6 +4186,16 @@ interface CampusDisponible extends Campus {
                         </span>
                       }
                     </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                   }
                 </div>
 
@@ -3435,6 +4286,16 @@ interface CampusDisponible extends Campus {
                                 <span>Modificar clave</span>
                               </button>
 
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
+
                               @if (esPreguntaAnuladaEnVarianteGestion(p)) {
                                 <button type="button"
                                         (click)="reactivarPreguntaDesdePatron(p)"
@@ -3444,6 +4305,16 @@ interface CampusDisponible extends Campus {
                                   <i class="pi pi-replay text-[10px] text-emerald-600"></i>
                                   <span>Reactivar</span>
                                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                               } @else {
                                 <button type="button"
                                         (click)="abrirAnulacionDesdePatron(p)"
@@ -3453,6 +4324,16 @@ interface CampusDisponible extends Campus {
                                   <i class="pi pi-ban text-[10px] text-rose-600"></i>
                                   <span>Anular</span>
                                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                               }
                             </div>
                           </div>
@@ -3498,12 +4379,32 @@ interface CampusDisponible extends Campus {
                     <i class="pi" [class.pi-spin]="recalibrandoLoteMemoria()" [class.pi-spinner]="recalibrandoLoteMemoria()" [class.pi-bolt]="!recalibrandoLoteMemoria()"></i>
                     <span>Recalibrar notas del lote en memoria</span>
                   </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                 }
                 <button type="button"
                         (click)="cerrarGestionPatronesAnulaciones()"
                         class="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-black cursor-pointer shadow-xs">
                   Cerrar y volver a la inspección
                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
               </div>
             </div>
           </div>
@@ -3572,6 +4473,16 @@ interface CampusDisponible extends Campus {
                         <button type="button" (click)="verEscaneadoOmr(archivo.id)" class="rounded-lg border border-border bg-card px-3 py-2 text-xs font-bold text-primary hover:bg-muted cursor-pointer" [attr.aria-pressed]="escaneadoOmrSeleccionado() === archivo.id">
                           <i class="pi pi-eye mr-1"></i> Ver escaneado {{ $index + 1 }} · {{ archivo.estudiantes }} estudiante(s)
                         </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                       } @empty {
                         <p class="text-xs text-muted-foreground">Estas calificaciones no tienen un escaneado asociado.</p>
                       }
@@ -3584,6 +4495,16 @@ interface CampusDisponible extends Campus {
                         <i class="pi pi-upload"></i>
                         <span>Cargar nuevo escaneado OMR y volver a calificar</span>
                       </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                     }
                   </div>
                   @if (cargandoEscaneadoOmr()) {
@@ -3619,10 +4540,30 @@ interface CampusDisponible extends Campus {
                       <i class="pi" [class.pi-spin]="sincronizandoNomina()" [class.pi-spinner]="sincronizandoNomina()" [class.pi-sync]="!sincronizandoNomina()"></i>
                       <span>{{ sincronizandoNomina() ? 'Sincronizando...' : 'Sincronizar nómina (Toma de grupos)' }}</span>
                     </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                     @if (puedeRegistrarReprogramacion()) {
                       <button type="button" (click)="abrirModalReprogramarNueva()" class="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs transition-colors">
                         <i class="pi pi-calendar-plus text-xs"></i> + Registrar examen reprogramado
                       </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                     }
                   </div>
                 </div>
@@ -3680,6 +4621,16 @@ interface CampusDisponible extends Campus {
                             <button type="button" (click)="abrirModalReprogramar(nota)" class="px-1.5 py-1 rounded bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold cursor-pointer transition-colors shadow-2xs" [title]="nota.esReprogramado ? 'Editar reprogramación oral' : (!nota.id ? 'Asignar calificación a rezagado / ausente' : 'Registrar nota por examen oral reprogramado')">
                               <i class="pi pi-file-edit mr-0.5"></i>{{ nota.esReprogramado ? 'Editar' : (!nota.id ? 'Asignar nota' : 'Reprog.') }}
                             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                           }
                           @if (puedeAnularExamenEstudiante() && nota.id) {
                             @if (nota.estadoCalificacion === 'ANULADO') {
@@ -3718,6 +4669,16 @@ interface CampusDisponible extends Campus {
               <button type="button" (click)="cerrarModalReprogramar()" [disabled]="guardandoReprogramacion()" class="text-muted-foreground hover:text-foreground cursor-pointer disabled:opacity-50">
                 <i class="pi pi-times text-base"></i>
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
 
             <div class="p-5 overflow-y-auto space-y-4 text-xs">
@@ -3817,12 +4778,32 @@ interface CampusDisponible extends Campus {
                   <button type="button" (click)="revertirReprogramacion()" [disabled]="guardandoReprogramacion()" class="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 text-xs font-bold cursor-pointer disabled:opacity-50 transition-colors">
                     Revertir reprogramación
                   </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                 }
               </div>
               <div class="flex items-center gap-2">
                 <button type="button" (click)="cerrarModalReprogramar()" [disabled]="guardandoReprogramacion()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer disabled:opacity-50">
                   Cancelar
                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                 <button type="button" (click)="guardarReprogramacion()" [disabled]="guardandoReprogramacion() || !reprogramacionCodigoEstudiante() || reprogramacionNota100() === null" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-black cursor-pointer shadow-xs disabled:opacity-50 flex items-center gap-1.5 transition-colors">
                   @if (guardandoReprogramacion()) {
                     <i class="pi pi-spin pi-spinner text-xs"></i> Guardando...
@@ -3830,6 +4811,16 @@ interface CampusDisponible extends Campus {
                     <i class="pi pi-check text-xs"></i> {{ (estudianteSeleccionadoReprogramar()?.nota60 === null && !estudianteSeleccionadoReprogramar()?.esReprogramado) ? 'Guardar Calificación' : 'Guardar Calificación Reprogramada' }}
                   }
                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
               </div>
             </div>
           </div>
@@ -3856,6 +4847,16 @@ interface CampusDisponible extends Campus {
               <button type="button" (click)="cerrarModalSincronizarSea()" [disabled]="enviandoSincronizacion()" class="text-muted-foreground hover:text-foreground cursor-pointer disabled:opacity-50">
                 <i class="pi pi-times text-sm"></i>
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
 
             <!-- Contenido / Tabla de notas -->
@@ -3951,6 +4952,16 @@ interface CampusDisponible extends Campus {
               <button type="button" (click)="cerrarModalSincronizarSea()" [disabled]="enviandoSincronizacion()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer disabled:opacity-50">
                 Cerrar
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
               <button type="button" (click)="ejecutarSincronizacionSea()" [disabled]="cargandoSincronizacion() || enviandoSincronizacion() || !reporteSincronizacion()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black cursor-pointer shadow-xs disabled:opacity-50 flex items-center gap-1.5 transition-colors">
                 @if (enviandoSincronizacion()) {
                   <i class="pi pi-spin pi-spinner text-xs"></i> Transmitiendo al SEA...
@@ -3958,6 +4969,16 @@ interface CampusDisponible extends Campus {
                   <i class="pi pi-cloud-upload text-xs"></i> Confirmar y Enviar al SEA
                 }
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
           </div>
         </div>
@@ -3976,6 +4997,16 @@ interface CampusDisponible extends Campus {
               <button type="button" (click)="cerrarModalRecalificar()" [disabled]="guardandoRecalificarOmr()" class="text-muted-foreground hover:text-foreground cursor-pointer disabled:opacity-50">
                 <i class="pi pi-times"></i>
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
             <div class="p-5 space-y-4">
               <div class="rounded-xl border border-indigo-200 bg-indigo-50/70 p-3.5 text-xs text-indigo-950 space-y-2">
@@ -4000,10 +5031,30 @@ interface CampusDisponible extends Campus {
               <button type="button" (click)="cerrarModalRecalificar()" [disabled]="guardandoRecalificarOmr()" class="px-4 py-2 rounded-xl border border-border text-xs font-bold text-muted-foreground cursor-pointer disabled:opacity-50">
                 Cancelar
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
               <button type="button" (click)="confirmarRecalificar()" [disabled]="guardandoRecalificarOmr() || motivoRecalificarOmr().trim().length < 5" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black cursor-pointer disabled:opacity-50">
                 <i class="pi mr-1.5" [class.pi-spin]="guardandoRecalificarOmr()" [class.pi-spinner]="guardandoRecalificarOmr()" [class.pi-sync]="!guardandoRecalificarOmr()"></i>
                 {{ guardandoRecalificarOmr() ? 'Recalificando...' : 'Confirmar Recalificación' }}
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
           </div>
         </div>
@@ -4022,6 +5073,16 @@ interface CampusDisponible extends Campus {
               <button type="button" (click)="cerrarEdicionClave()" [disabled]="guardandoEdicionClaveOmr()" class="text-muted-foreground hover:text-foreground cursor-pointer disabled:opacity-50">
                 <i class="pi pi-times"></i>
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
             <div class="p-5 space-y-4">
               @if (preguntaSeleccionadaClaveOmr(); as sel) {
@@ -4050,6 +5111,16 @@ interface CampusDisponible extends Campus {
                               [class.hover:border-indigo-300]="nuevaClaveOmr() !== inciso">
                         {{ inciso }}
                       </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                     }
                   </div>
                 </div>
@@ -4089,10 +5160,30 @@ interface CampusDisponible extends Campus {
               <button type="button" (click)="cerrarEdicionClave()" [disabled]="guardandoEdicionClaveOmr()" class="px-4 py-2 rounded-xl border border-border text-xs font-bold text-muted-foreground cursor-pointer disabled:opacity-50">
                 Cancelar
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
               <button type="button" (click)="confirmarEdicionClave()" [disabled]="guardandoEdicionClaveOmr() || !nuevaClaveOmr() || motivoEdicionClaveOmr().trim().length < 5" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black cursor-pointer disabled:opacity-50">
                 <i class="pi mr-1.5" [class.pi-spin]="guardandoEdicionClaveOmr()" [class.pi-spinner]="guardandoEdicionClaveOmr()" [class.pi-check]="!guardandoEdicionClaveOmr()"></i>
                 {{ guardandoEdicionClaveOmr() ? 'Guardando...' : 'Guardar y Recalcular' }}
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
           </div>
         </div>
@@ -4111,6 +5202,16 @@ interface CampusDisponible extends Campus {
               <button type="button" (click)="cerrarAnulacionExamenEstudiante()" [disabled]="guardandoAnulacionExamenEstudiante()" class="text-muted-foreground hover:text-foreground cursor-pointer disabled:opacity-50">
                 <i class="pi pi-times"></i>
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
             <div class="p-5 space-y-4">
               @if (estudianteSeleccionadoAnulacion()?.anulado) {
@@ -4144,6 +5245,16 @@ interface CampusDisponible extends Campus {
               <button type="button" (click)="cerrarAnulacionExamenEstudiante()" [disabled]="guardandoAnulacionExamenEstudiante()" class="px-4 py-2 rounded-xl border border-border text-xs font-bold text-muted-foreground cursor-pointer disabled:opacity-50">
                 Cancelar
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
               <button type="button"
                       (click)="confirmarAnulacionExamenEstudiante()"
                       [disabled]="guardandoAnulacionExamenEstudiante() || (!estudianteSeleccionadoAnulacion()?.anulado && motivoAnulacionExamenEstudiante().trim().length < 5)"
@@ -4155,6 +5266,16 @@ interface CampusDisponible extends Campus {
                 <i class="pi mr-1.5" [class.pi-spin]="guardandoAnulacionExamenEstudiante()" [class.pi-spinner]="guardandoAnulacionExamenEstudiante()" [class.pi-check]="!guardandoAnulacionExamenEstudiante()"></i>
                 {{ guardandoAnulacionExamenEstudiante() ? 'Guardando...' : (estudianteSeleccionadoAnulacion()?.anulado ? 'Confirmar Restauración' : 'Confirmar Anulación') }}
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
           </div>
         </div>
@@ -4175,6 +5296,16 @@ interface CampusDisponible extends Campus {
                 <i class="pi pi-file-excel"></i>
                 <span>Exportar calificaciones (.xlsx)</span>
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
               <button (click)="cerrarResultadosVirtuales()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-black cursor-pointer">Cerrar</button>
             </div>
           </div>
@@ -4199,6 +5330,16 @@ interface CampusDisponible extends Campus {
                     <i class="pi pi-calendar-plus text-xs"></i>
                     <span>+ Registrar examen reprogramado</span>
                   </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                 }
                 <button (click)="cerrarNotasDocente()" class="text-muted-foreground hover:text-foreground cursor-pointer"><i class="pi pi-times"></i></button>
               </div>
@@ -4258,6 +5399,16 @@ interface CampusDisponible extends Campus {
                               <i class="pi pi-file-edit text-xs"></i>
                               <span>{{ nota.esReprogramado ? 'Editar' : 'Reprog.' }}</span>
                             </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                           </div>
                         }
                       </div>
@@ -4304,6 +5455,16 @@ interface CampusDisponible extends Campus {
               <button (click)="cerrarModalConciliacion()" class="text-muted-foreground hover:text-foreground text-sm cursor-pointer p-1">
                 <i class="pi pi-times"></i>
               </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
             </div>
 
             @if (conciliacionDevolucionActual()?.estudiantesRegularizados && conciliacionDevolucionActual()!.estudiantesRegularizados.length > 0) {
@@ -4396,6 +5557,16 @@ interface CampusDisponible extends Campus {
                     <i class="pi pi-print"></i>
                     <span>Imprimir Lista de Habilitados Actualizada</span>
                   </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                 }
               </div>
 
@@ -4405,12 +5576,32 @@ interface CampusDisponible extends Campus {
                   class="px-4 py-2 rounded-xl border border-border text-xs font-bold text-muted-foreground hover:bg-muted cursor-pointer">
                   Cerrar
                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                 <button
                   (click)="confirmarDevolucionConRegularizados()"
                   class="px-4 py-2 rounded-xl bg-purple-700 hover:bg-purple-800 text-white font-black text-xs flex items-center gap-2 shadow-xs cursor-pointer">
                   <i class="pi pi-check"></i>
                   <span>{{ evaluacionParaDevolucion()?.etapa === 'Devuelto' ? 'Guardar Cambios de Conciliación' : 'Confirmar Devolución del Examen' }}</span>
                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
               </div>
             </div>
           </div>
@@ -4451,6 +5642,16 @@ interface CampusDisponible extends Campus {
                   class="h-8 w-8 rounded-lg hover:bg-muted text-muted-foreground flex items-center justify-center cursor-pointer transition-colors">
                   <i class="pi pi-times text-sm"></i>
                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
               </div>
             </div>
 
@@ -4476,13 +5677,345 @@ interface CampusDisponible extends Campus {
                   <i class="pi pi-download"></i>
                   <span>Descargar PDF</span>
                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
                 <button
                   (click)="imprimirIframeEntrega()"
                   class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-xs flex items-center gap-2 shadow-xs cursor-pointer">
                   <i class="pi pi-print"></i>
                   <span>Imprimir Planilla</span>
                 </button>
+
+          @if (puedeConsultarCuotas()) {
+            <button 
+              (click)="abrirModalConsultaCuotas()"
+              class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer"
+              title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
+              <i class="pi pi-search"></i>
+              <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
               </div>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- Modal: Consulta Ágil de Cuotas de Estudiante -->
+      @if (dialogConsultaCuotas()) {
+        <div class="fixed inset-0 bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 animate-fade-in overflow-y-auto">
+          <div class="bg-card border border-border rounded-2xl max-w-4xl w-full shadow-2xl overflow-hidden animate-scale-in my-4 max-h-[94vh] flex flex-col">
+            <!-- Header -->
+            <div class="bg-gradient-to-r from-emerald-950 via-teal-950 to-slate-900 text-white p-4 flex items-center justify-between gap-3 shadow-md shrink-0">
+              <div class="flex items-center gap-3">
+                <div class="h-10 w-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-400">
+                  <i class="pi pi-credit-card text-lg"></i>
+                </div>
+                <div>
+                  <h3 class="text-sm font-black tracking-wide">Consulta Rápida de Cuotas y Habilitación</h3>
+                  <p class="text-[11px] text-emerald-200/80">Verificación directa con SEA / Caja para Personal y Responsables de Evaluación</p>
+                </div>
+              </div>
+              <button 
+                (click)="cerrarModalConsultaCuotas()" 
+                class="text-white/80 hover:text-white p-2 text-base rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+                title="Cerrar modal">
+                <i class="pi pi-times"></i>
+              </button>
+            </div>
+
+            <!-- Body -->
+            <div class="p-5 sm:p-6 overflow-y-auto max-h-[80vh] space-y-4 bg-muted/20">
+              <!-- Barra de Búsqueda Rápida -->
+              <div class="bg-card border border-border rounded-xl p-4 shadow-xs space-y-2">
+                <label class="block text-[11px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                  Código o Matrícula del Estudiante
+                </label>
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  <div class="relative flex-1">
+                    <i class="pi pi-id-card absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground text-sm"></i>
+                    <input
+                      type="text"
+                      [ngModel]="codigoEstudianteBusquedaCuotas()"
+                      (ngModelChange)="codigoEstudianteBusquedaCuotas.set($event)"
+                      (keyup.enter)="consultarCuotasEstudiante()"
+                      placeholder="Ingrese código de estudiante (ej. 1201421, 1201508)..."
+                      class="w-full bg-background border border-border rounded-xl pl-10 pr-3 py-2.5 text-xs font-mono font-bold text-foreground outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500"
+                      [disabled]="cargandoConsultaCuotas()"
+                      autofocus
+                    />
+                  </div>
+                  <button
+                    (click)="consultarCuotasEstudiante()"
+                    [disabled]="cargandoConsultaCuotas() || !codigoEstudianteBusquedaCuotas().trim()"
+                    class="bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-700 hover:to-teal-800 disabled:opacity-50 text-white font-bold text-xs py-2.5 px-5 rounded-xl flex items-center justify-center gap-2 shadow-xs cursor-pointer transition-all">
+                    @if (cargandoConsultaCuotas()) {
+                      <i class="pi pi-spin pi-spinner"></i>
+                      <span>Consultando SEA...</span>
+                    } @else {
+                      <i class="pi pi-search"></i>
+                      <span>Consultar Cuotas</span>
+                    }
+                  </button>
+                  @if (codigoEstudianteBusquedaCuotas() || resultadoConsultaCuotas() || errorConsultaCuotas()) {
+                    <button
+                      (click)="limpiarConsultaCuotas()"
+                      class="bg-muted hover:bg-muted/80 text-foreground font-semibold text-xs py-2.5 px-3 rounded-xl border border-border flex items-center justify-center gap-1 cursor-pointer transition-colors"
+                      title="Limpiar consulta">
+                      <i class="pi pi-trash text-muted-foreground text-xs"></i>
+                      <span>Limpiar</span>
+                    </button>
+                  }
+                </div>
+                <p class="text-[10px] text-muted-foreground flex items-center gap-1.5 pt-1">
+                  <i class="pi pi-info-circle text-[10px] text-emerald-600"></i>
+                  <span>Presione <strong>Enter</strong> para buscar directamente. El sistema verifica el grupo en SEA Gateway y consulta las cuotas actualizadas en caja.</span>
+                </p>
+              </div>
+
+              <!-- Estado de Carga -->
+              @if (cargandoConsultaCuotas()) {
+                <div class="p-8 text-center bg-card border border-border rounded-xl space-y-3">
+                  <i class="pi pi-spin pi-spinner text-3xl text-emerald-600"></i>
+                  <p class="text-xs font-bold text-foreground">Consultando estado de cuotas en tiempo real...</p>
+                  <p class="text-[11px] text-muted-foreground">Conectando con SEA Gateway y verificando grupos institucionales</p>
+                </div>
+              }
+
+              <!-- Mensaje de Error -->
+              @if (errorConsultaCuotas()) {
+                <div class="p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs flex items-center gap-3">
+                  <i class="pi pi-exclamation-circle text-xl shrink-0 text-rose-600"></i>
+                  <div>
+                    <p class="font-bold">No se pudo obtener información del estudiante</p>
+                    <p class="text-[11px] opacity-90 mt-0.5">{{ errorConsultaCuotas() }}</p>
+                  </div>
+                </div>
+              }
+
+              <!-- Resultado de Consulta -->
+              @if (resultadoConsultaCuotas(); as res) {
+                <!-- Datos del Estudiante -->
+                <div class="bg-card border border-border rounded-xl p-5 shadow-xs space-y-4">
+                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-3">
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-slate-100 dark:bg-slate-800 text-foreground border border-border">
+                          {{ res.codigoEstudiante }}
+                        </span>
+                        <h4 class="text-sm font-black text-foreground">{{ res.nombreCompleto }}</h4>
+                      </div>
+                      <p class="text-xs text-muted-foreground mt-1">
+                        {{ res.carrera }} &bull; Sede: <strong class="text-foreground">{{ res.sede }}</strong>
+                      </p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      @if (res.origenDatos === 'EN_VIVO_SEA_GATEWAY') {
+                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
+                          <i class="pi pi-bolt text-[9px]"></i> Sincronizado en Vivo (SEA)
+                        </span>
+                      } @else {
+                        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+                          <i class="pi pi-database text-[9px]"></i> Snapshot Local Rol
+                        </span>
+                      }
+                      <span class="text-[10px] text-muted-foreground">
+                        {{ res.fechaConsulta }}
+                      </span>
+                    </div>
+                  </div>
+
+                  <!-- Destacado de Cuotas Canceladas -->
+                  <div class="p-4 rounded-xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-transparent border border-emerald-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="space-y-1">
+                      <p class="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground">
+                        Estado Actual de Pagos en Caja
+                      </p>
+                      <div class="flex items-baseline gap-2">
+                        <span class="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+                          Cuota {{ res.cuotasCanceladas }}
+                        </span>
+                        <span class="text-xs text-muted-foreground font-semibold">
+                          ({{ res.cuotasCanceladas }} de {{ res.totalCuotas }} cuotas canceladas)
+                        </span>
+                      </div>
+                      <p class="text-xs text-foreground font-medium">
+                        {{ res.descripcionCuotas }}
+                      </p>
+                    </div>
+
+                    <!-- Progreso visual de cuotas (ej. 1 al 5) -->
+                    <div class="flex items-center gap-1.5 bg-background/80 p-2.5 rounded-xl border border-border">
+                      @for (i of [1, 2, 3, 4, 5]; track i) {
+                        <div class="flex flex-col items-center gap-1">
+                          <div 
+                            class="w-7 h-7 rounded-lg flex items-center justify-center text-[10px] font-mono font-black transition-all"
+                            [class.bg-emerald-600]="i <= res.cuotasCanceladas"
+                            [class.text-white]="i <= res.cuotasCanceladas"
+                            [class.bg-muted]="i > res.cuotasCanceladas"
+                            [class.text-muted-foreground]="i > res.cuotasCanceladas"
+                            [class.border]="i > res.cuotasCanceladas"
+                            [class.border-border]="i > res.cuotasCanceladas">
+                            {{ i }}
+                          </div>
+                          <span class="text-[8px] text-muted-foreground font-bold">C{{ i }}</span>
+                        </div>
+                      }
+                    </div>
+                  </div>
+
+                  <!-- Habilitaciones por Parcial -->
+                  <div>
+                    <h5 class="text-xs font-extrabold uppercase tracking-wider text-muted-foreground mb-2 flex items-center gap-1.5">
+                      <i class="pi pi-check-square text-primary text-xs"></i> Habilitación para Evaluaciones Oficiales
+                    </h5>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <!-- 1er Parcial -->
+                      <div 
+                        class="p-3.5 rounded-xl border transition-all"
+                        [ngClass]="res.habilitadoPrimerParcial ? 'bg-emerald-50 border-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-800' : 'bg-rose-50 border-rose-300 dark:bg-rose-950/40 dark:border-rose-800'">
+                        <div class="flex items-center justify-between">
+                          <span class="text-[11px] font-black uppercase text-foreground">1er Parcial</span>
+                          @if (res.habilitadoPrimerParcial) {
+                            <span class="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                              HABILITADO
+                            </span>
+                          } @else {
+                            <span class="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300">
+                              NO HABILITADO
+                            </span>
+                          }
+                        </div>
+                        <p class="text-[10px] text-muted-foreground mt-2">
+                          Requiere: <strong class="text-foreground">Cuota {{ res.cuotaRequerida1P }}</strong>
+                        </p>
+                      </div>
+
+                      <!-- 2do Parcial -->
+                      <div 
+                        class="p-3.5 rounded-xl border transition-all"
+                        [ngClass]="res.habilitadoSegundoParcial ? 'bg-emerald-50 border-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-800' : 'bg-rose-50 border-rose-300 dark:bg-rose-950/40 dark:border-rose-800'">
+                        <div class="flex items-center justify-between">
+                          <span class="text-[11px] font-black uppercase text-foreground">2do Parcial</span>
+                          @if (res.habilitadoSegundoParcial) {
+                            <span class="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                              HABILITADO
+                            </span>
+                          } @else {
+                            <span class="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300">
+                              NO HABILITADO
+                            </span>
+                          }
+                        </div>
+                        <p class="text-[10px] text-muted-foreground mt-2">
+                          Requiere: <strong class="text-foreground">Cuota {{ res.cuotaRequerida2P }}</strong>
+                        </p>
+                      </div>
+
+                      <!-- Examen Final -->
+                      <div 
+                        class="p-3.5 rounded-xl border transition-all"
+                        [ngClass]="res.habilitadoExamenFinal ? 'bg-emerald-50 border-emerald-300 dark:bg-emerald-950/40 dark:border-emerald-800' : 'bg-rose-50 border-rose-300 dark:bg-rose-950/40 dark:border-rose-800'">
+                        <div class="flex items-center justify-between">
+                          <span class="text-[11px] font-black uppercase text-foreground">Examen Final</span>
+                          @if (res.habilitadoExamenFinal) {
+                            <span class="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                              HABILITADO
+                            </span>
+                          } @else {
+                            <span class="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300">
+                              NO HABILITADO
+                            </span>
+                          }
+                        </div>
+                        <p class="text-[10px] text-muted-foreground mt-2">
+                          Requiere: <strong class="text-foreground">Cuota {{ res.cuotaRequeridaFinal }}</strong>
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Materias Inscritas -->
+                  @if (res.materias && res.materias.length > 0) {
+                    <div>
+                      <h5 class="text-xs font-extrabold uppercase tracking-wider text-muted-foreground mb-2 flex items-center justify-between">
+                        <span class="flex items-center gap-1.5">
+                          <i class="pi pi-book text-primary text-xs"></i> Materias Registradas en el Semestre ({{ res.materias.length }})
+                        </span>
+                      </h5>
+                      <div class="overflow-x-auto rounded-xl border border-border">
+                        <table class="w-full text-xs">
+                          <thead class="bg-muted text-[10px] font-black uppercase text-muted-foreground tracking-wider border-b border-border">
+                            <tr>
+                              <th class="p-2.5 text-left">Materia</th>
+                              <th class="p-2.5 text-left">Grupo & Docente</th>
+                              <th class="p-2.5 text-center">Etapa / Parcial</th>
+                              <th class="p-2.5 text-center">Cuota Req.</th>
+                              <th class="p-2.5 text-center">Estado Habilitación</th>
+                            </tr>
+                          </thead>
+                          <tbody class="divide-y divide-border">
+                            @for (mat of res.materias; track mat.rolExamenId) {
+                              <tr class="hover:bg-muted/30 transition-colors">
+                                <td class="p-2.5">
+                                  <strong class="text-foreground">{{ mat.materiaNombre }}</strong>
+                                  <span class="block text-[10px] font-mono text-muted-foreground">{{ mat.materiaCodigo }}</span>
+                                </td>
+                                <td class="p-2.5">
+                                  <span class="inline-block px-1.5 py-0.5 rounded bg-muted text-[10px] font-bold font-mono text-foreground mr-1">
+                                    {{ mat.grupo }}
+                                  </span>
+                                  <span class="text-[11px] text-muted-foreground">{{ mat.docenteNombre || 'Docente asignado' }}</span>
+                                </td>
+                                <td class="p-2.5 text-center">
+                                  <span class="text-[10px] font-semibold text-muted-foreground">
+                                    {{ mat.tipoParcial || 'Examen' }}
+                                  </span>
+                                </td>
+                                <td class="p-2.5 text-center font-mono font-bold text-foreground">
+                                  Cuota {{ mat.cuotaRequerida }}
+                                </td>
+                                <td class="p-2.5 text-center">
+                                  @if (mat.habilitado) {
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                                      <i class="pi pi-check text-[9px]"></i> Habilitado
+                                    </span>
+                                  } @else {
+                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300">
+                                      <i class="pi pi-times text-[9px]"></i> Inhabilitado
+                                    </span>
+                                  }
+                                </td>
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  } @else {
+                    <div class="p-4 rounded-xl bg-muted/40 border border-border text-center text-xs text-muted-foreground">
+                      No se detectaron materias inscritas en el rol actual para este estudiante.
+                    </div>
+                  }
+                </div>
+              }
+            </div>
+
+            <!-- Footer -->
+            <div class="bg-muted/60 border-t border-border p-3 flex items-center justify-end shrink-0">
+              <button 
+                (click)="cerrarModalConsultaCuotas()" 
+                class="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold cursor-pointer transition-colors">
+                Cerrar
+              </button>
             </div>
           </div>
         </div>
@@ -4558,6 +6091,19 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
   public readonly esConsultaAcademica = computed(
     () => this.esDirectorCarrera() || this.esVicerrector()
   );
+
+  public readonly puedeConsultarCuotas = computed(
+    () => this.esPersonalEvaluaciones()
+      || this.esResponsableEvaluaciones()
+      || this.esAdministradorSistema()
+  );
+
+  // Modal de Consulta Ágil de Cuotas de Estudiante
+  public dialogConsultaCuotas = signal<boolean>(false);
+  public codigoEstudianteBusquedaCuotas = signal<string>('');
+  public cargandoConsultaCuotas = signal<boolean>(false);
+  public resultadoConsultaCuotas = signal<ConsultaCuotasEstudianteResponse | null>(null);
+  public errorConsultaCuotas = signal<string | null>(null);
 
   // Filtros Parametrizados
   public filtroParcial: string = this._configuracionEvaluaciones.resolverParcialDisplayCorto();
@@ -9741,6 +11287,44 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
 
   public cerrarModalReporteDiario(): void {
     this.dialogReporteDiario.set(false);
+  }
+
+  public abrirModalConsultaCuotas(): void {
+    this.dialogConsultaCuotas.set(true);
+    this.errorConsultaCuotas.set(null);
+  }
+
+  public cerrarModalConsultaCuotas(): void {
+    this.dialogConsultaCuotas.set(false);
+  }
+
+  public limpiarConsultaCuotas(): void {
+    this.codigoEstudianteBusquedaCuotas.set('');
+    this.resultadoConsultaCuotas.set(null);
+    this.errorConsultaCuotas.set(null);
+  }
+
+  public consultarCuotasEstudiante(): void {
+    const cod = this.codigoEstudianteBusquedaCuotas().trim();
+    if (!cod) {
+      this.errorConsultaCuotas.set('Ingrese el código o matrícula del estudiante.');
+      return;
+    }
+    this.cargandoConsultaCuotas.set(true);
+    this.errorConsultaCuotas.set(null);
+    this.resultadoConsultaCuotas.set(null);
+
+    this._rolService.consultarCuotasEstudiante(cod).subscribe({
+      next: (resp) => {
+        this.resultadoConsultaCuotas.set(resp);
+        this.cargandoConsultaCuotas.set(false);
+      },
+      error: (err) => {
+        this.cargandoConsultaCuotas.set(false);
+        const detalle = err?.error?.message || err?.message || 'No se pudo obtener información del estudiante.';
+        this.errorConsultaCuotas.set(detalle);
+      }
+    });
   }
 
   public mostrarTodasLasFechas(): void {

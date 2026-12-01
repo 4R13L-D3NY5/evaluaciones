@@ -236,6 +236,111 @@ export interface DocenteRatificacionMateria {
   totalEstudiantesEvaluaron?: number;
   totalEstudiantesMatriculados?: number;
   estudiantesParticipacionPorcentaje?: number;
+
+  // Acefalías, Sobrecarga y Observaciones Multinivel
+  acefala?: boolean;
+  semestre?: number;
+  syllabusCourseId?: string;
+  totalAsignaturasDocente?: number;
+  tieneSobrecarga?: boolean;
+  esAsignacionDirector?: boolean;
+  tipoGrupo?: string;
+  planCurricular?: string | null;
+  tipoMateria?: string | null;
+  materiaHabilitada?: boolean;
+  esReasignacionMateria?: boolean;
+  reasignadaAotraMateria?: boolean;
+  reasignadaDestinoTexto?: string | null;
+  reasignadaOrigenTexto?: string | null;
+
+  validacionDirectorCarrera?: ValidacionRol;
+  validacionDirectorAcademico?: ValidacionRol;
+  validacionVicerrectorado?: ValidacionRol;
+}
+
+export interface ValidacionRol {
+  id?: number;
+  nivelRol: 'DIRECTOR_CARRERA' | 'DIRECTOR_ACADEMICO' | 'VICERRECTOR_INSTITUCIONAL';
+  estado: 'PENDIENTE' | 'VALIDADO' | 'OBSERVADO';
+  observacion?: string | null;
+  adjuntoPdfNombre?: string | null;
+  adjuntoPdfUrl?: string | null;
+  adjuntoPdfTamanoBytes?: number | null;
+  usuarioNombre?: string | null;
+  actualizadoEn?: string | null;
+}
+
+export interface GuardarValidacionRolRequest {
+  gestion: string;
+  sedeCodigo: string;
+  carreraCodigo: string;
+  materiaCodigo: string;
+  materiaNombre: string;
+  grupoCodigo?: string;
+  docenteCi?: string;
+  docenteNombre?: string;
+  nivelRol: 'DIRECTOR_CARRERA' | 'DIRECTOR_ACADEMICO' | 'VICERRECTOR_INSTITUCIONAL';
+  estado: 'VALIDADO' | 'OBSERVADO';
+  observacion?: string;
+}
+
+export interface AsignarDocenteAcefaliaRequest {
+  gestion: string;
+  sedeCodigo: string;
+  carreraCodigo: string;
+  materiaCodigo: string;
+  materiaNombre: string;
+  semestre?: number;
+  syllabusCourseId?: string;
+  grupoCodigo: string;
+  tipoGrupo?: string;
+  esGrupoNuevo?: boolean;
+  docenteCi: string;
+  docenteNombre: string;
+  esReasignacionMateria?: boolean;
+  origenMateriaCodigo?: string;
+  origenMateriaNombre?: string;
+  origenGrupoCodigo?: string;
+  notaDirectorArrastrada?: number | null;
+  notaEstudiantesArrastrada?: number | null;
+  notaFinalArrastrada?: number | null;
+  estadoRatificacionArrastrado?: string;
+}
+
+export interface ToggleMateriaProyeccionRequest {
+  gestion: string;
+  sedeCodigo: string;
+  carreraCodigo: string;
+  materiaCodigo: string;
+  grupoCodigo?: string;
+  materiaNombre?: string;
+  habilitada: boolean;
+}
+
+export interface ValidarCarreraRequest {
+  gestion: string;
+  sedeCodigo: string;
+  carreraCodigo: string;
+  nivelRol: 'DIRECTOR_CARRERA' | 'DIRECTOR_ACADEMICO' | 'VICERRECTOR_INSTITUCIONAL';
+  items: {
+    materiaCodigo: string;
+    materiaNombre: string;
+    grupoCodigo: string;
+    docenteCi: string;
+    docenteNombre: string;
+  }[];
+}
+
+export interface DocenteBusqueda {
+  ci: string;
+  nombreCompleto: string;
+  correo?: string;
+}
+
+export interface ConfiguracionVentanasValidacion {
+  validacionDirectorCarreraHabilitada: boolean;
+  validacionDirectorAcademicoHabilitada: boolean;
+  periodoEvaluacionDocenteAbierto: boolean;
 }
 
 export interface ModificarRatificacionRequest {
@@ -344,6 +449,9 @@ export interface FichaOficialMateriaDocente {
 
   // Observaciones de Terceros
   observacionesTerceros: ObservacionTercero[];
+
+  // Validaciones y Observaciones Multinivel (con adjunto PDF)
+  validacionesRoles?: ValidacionRol[];
 
   // Firmantes Oficiales
   firmantesOficiales: FirmanteOficial[];

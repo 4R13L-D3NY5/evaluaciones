@@ -8,6 +8,7 @@ import com.xpertiflow.evaluaciones.domain.enums.ModalidadExamen;
 import com.xpertiflow.evaluaciones.domain.enums.TipoParcial;
 import com.xpertiflow.evaluaciones.domain.repository.*;
 import com.xpertiflow.evaluaciones.security.BancoCifradoService;
+import com.xpertiflow.evaluaciones.infrastructure.gateway.UnitepcGatewayClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -64,7 +65,9 @@ class ConsultaEstudianteServiceTest {
                 anulacionRepository,
                 politicaTiempoService,
                 cifradoService,
-                objectMapper
+                objectMapper,
+                mock(UnitepcGatewayClient.class),
+                mock(ConfiguracionEvaluacionesService.class)
         );
     }
 

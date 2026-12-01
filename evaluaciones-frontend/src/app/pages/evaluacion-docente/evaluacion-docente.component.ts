@@ -29,7 +29,12 @@ import {
   FirmanteOficial,
   FirmanteConfiguracion,
   GuardarObservacionesDirectorRequest,
-  GuardarObservacionTerceroRequest
+  GuardarObservacionTerceroRequest,
+  ValidacionRol,
+  ConfiguracionVentanasValidacion,
+  GuardarValidacionRolRequest,
+  AsignarDocenteAcefaliaRequest,
+  DocenteBusqueda
 } from '../../core/models/evaluacion-docente.models';
 
 export interface FormCriterioItem {
@@ -452,32 +457,45 @@ export interface DocenteEvaluacionRow {
                         </div>
                       </td>
 
-                      <!-- Materias que dicta (chips) -->
+                      <!-- Materias que dicta (chips agrupados por asignatura) -->
                       <td class="p-3.5 align-top">
                         <div class="flex flex-wrap gap-1.5 max-w-md">
-                          @for (materia of doc.materias; track materia.materiaCodigo) {
+                          @for (grupoMat of agruparMateriasChip(doc.materias); track grupoMat.rep.materiaCodigo) {
                             <div 
-                              [class]="materia.registroEvaluacion 
+                              [class]="grupoMat.rep.registroEvaluacion 
                                 ? 'bg-emerald-50 border-emerald-200 text-emerald-800' 
-                                : (materia.consolidado && (materia.consolidado.totalEstudiantesEvaluaron || 0) > 0 ? 'bg-purple-50 border-purple-200 text-purple-900' : 'bg-muted/80 border-border text-muted-foreground')"
+                                : (grupoMat.rep.consolidado && (grupoMat.rep.consolidado.totalEstudiantesEvaluaron || 0) > 0 ? 'bg-purple-50 border-purple-200 text-purple-900' : 'bg-muted/80 border-border text-muted-foreground')"
                               class="border rounded-lg px-2.5 py-1 text-[11px] font-medium flex flex-col gap-0.5 shadow-2xs">
-                              <div class="flex items-center gap-1.5">
-                                @if (materia.registroEvaluacion) {
+                              <div class="flex items-center gap-1.5 flex-wrap">
+                                @if (grupoMat.rep.registroEvaluacion) {
                                   <i class="pi pi-check-circle text-emerald-600 text-[10px]"></i>
                                 } @else {
                                   <i class="pi pi-clock text-amber-500 text-[10px]"></i>
                                 }
-                                <span class="font-bold text-foreground">{{ materia.materiaNombre }}</span>
+                                <span class="font-bold text-foreground">{{ grupoMat.rep.materiaNombre }}</span>
+                                @if (grupoMat.grupos.length > 1) {
+                                  <span class="px-1.5 py-0.2 rounded bg-background/80 border border-border text-[9px] font-bold text-muted-foreground"
+                                        [title]="'Grupos: ' + grupoMat.grupos.join(', ') + (grupoMat.gruposEvaluados.length > 0 ? ' | Evaluado en: ' + grupoMat.gruposEvaluados.join(', ') : '')">
+                                    {{ grupoMat.grupos.length }} grupos ({{ grupoMat.grupos.slice(0, 3).join(', ') }}{{ grupoMat.grupos.length > 3 ? '...' : '' }})
+                                  </span>
+                                } @else if (grupoMat.grupos.length === 1) {
+                                  <span class="text-[9px] font-mono text-muted-foreground">({{ grupoMat.grupos[0] }})</span>
+                                }
                               </div>
-                              @if (materia.consolidado; as cons) {
+                              @if (grupoMat.gruposEvaluados.length > 0 && grupoMat.grupos.length > 1) {
+                                <div class="text-[9px] text-emerald-700 dark:text-emerald-400 font-semibold">
+                                  Evaluado en: {{ grupoMat.gruposEvaluados.join(', ') }}
+                                </div>
+                              }
+                              @if (grupoMat.rep.consolidado; as cons) {
                                 <div class="flex items-center gap-1.5 text-[10px] mt-0.5">
                                   <span class="bg-primary/10 text-primary font-mono font-black px-1.5 py-0.2 rounded text-[9px]">
                                     {{ cons.puntajeFinal100 }} pts
                                   </span>
                                   <span class="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded font-black text-[9px] uppercase tracking-wide border"
-                                        [class]="obtenerEstadoRatificacion(doc, materia).estado === 'RATIFICADO' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-rose-100 text-rose-800 border-rose-300'">
-                                    <i [class]="obtenerEstadoRatificacion(doc, materia).estado === 'RATIFICADO' ? 'pi pi-check' : 'pi pi-times'" class="text-[8px]"></i>
-                                    <span>{{ obtenerEstadoRatificacion(doc, materia).estado === 'RATIFICADO' ? 'Ratificado' : 'No Ratificado' }}</span>
+                                        [class]="obtenerEstadoRatificacion(doc, grupoMat.rep).estado === 'RATIFICADO' ? 'bg-emerald-100 text-emerald-800 border-emerald-300' : 'bg-rose-100 text-rose-800 border-rose-300'">
+                                    <i [class]="obtenerEstadoRatificacion(doc, grupoMat.rep).estado === 'RATIFICADO' ? 'pi pi-check' : 'pi pi-times'" class="text-[8px]"></i>
+                                    <span>{{ obtenerEstadoRatificacion(doc, grupoMat.rep).estado === 'RATIFICADO' ? 'Ratificado' : 'No Ratificado' }}</span>
                                   </span>
                                   <span class="text-muted-foreground font-mono text-[9px]">
                                     Est: {{ cons.totalEstudiantesEvaluaron }}/{{ cons.totalEstudiantesMatriculados }} ({{ cons.estudiantesPuntos50 }} pts)
@@ -1379,9 +1397,53 @@ export interface DocenteEvaluacionRow {
       <!-- =================================================================== -->
       @if (vistaActiva() === 'ratificaciones') {
         <div class="space-y-5">
-          <!-- Filtros de Ratificación -->
+
+          <!-- Tarjeta de Gobernanza de Validación (Admin y Vicerrector) -->
+          @if (esAdminOVicerrector()) {
+            <div class="bg-primary/5 border border-primary/20 rounded-xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 shadow-xs">
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-lg bg-primary/10 text-primary flex items-center justify-center font-bold shrink-0">
+                  <i class="pi pi-sliders-h text-base"></i>
+                </div>
+                <div>
+                  <h4 class="text-xs font-black text-foreground uppercase tracking-wider flex items-center gap-2">
+                    <span>Gobernanza de Ventanas de Validación</span>
+                    <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-primary/20 text-primary">ADMIN / VICERRECTORADO</span>
+                  </h4>
+                  <p class="text-[11px] text-muted-foreground mt-0.5 m-0">
+                    Control centralizado para habilitar o restringir el registro de validaciones y observaciones por rol.
+                  </p>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <!-- Switch Director de Carrera -->
+                <button 
+                  type="button" 
+                  (click)="toggleVentanaDirectorCarrera()"
+                  [disabled]="guardandoVentanas()"
+                  [class]="ventanasValidacion()?.validacionDirectorCarreraHabilitada !== false ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700' : 'bg-muted hover:bg-muted/80 text-muted-foreground border-border'"
+                  class="text-xs font-bold px-3 py-1.5 rounded-xl border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs">
+                  <i [class]="ventanasValidacion()?.validacionDirectorCarreraHabilitada !== false ? 'pi pi-check' : 'pi pi-lock'" class="text-xs"></i>
+                  <span>Dir. Carrera: {{ ventanasValidacion()?.validacionDirectorCarreraHabilitada !== false ? 'Habilitado' : 'Deshabilitado' }}</span>
+                </button>
+
+                <!-- Switch Dirección Académica -->
+                <button 
+                  type="button" 
+                  (click)="toggleVentanaDirectorAcademico()"
+                  [disabled]="guardandoVentanas()"
+                  [class]="ventanasValidacion()?.validacionDirectorAcademicoHabilitada !== false ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-700' : 'bg-muted hover:bg-muted/80 text-muted-foreground border-border'"
+                  class="text-xs font-bold px-3 py-1.5 rounded-xl border flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs">
+                  <i [class]="ventanasValidacion()?.validacionDirectorAcademicoHabilitada !== false ? 'pi pi-check' : 'pi pi-lock'" class="text-xs"></i>
+                  <span>Dir. Académica: {{ ventanasValidacion()?.validacionDirectorAcademicoHabilitada !== false ? 'Habilitado' : 'Deshabilitado' }}</span>
+                </button>
+              </div>
+            </div>
+          }
+
+          <!-- Filtros de Ratificación y Partes -->
           <div class="bg-card border border-border rounded-xl p-5 shadow-xs space-y-4">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-3">
+            <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3 border-b border-border pb-3">
               <div>
                 <h3 class="text-base font-black text-foreground flex items-center gap-2">
                   <i class="pi pi-check-circle text-emerald-600"></i>
@@ -1391,14 +1453,45 @@ export interface DocenteEvaluacionRow {
                   Regla Institucional: Nota consolidada <strong>&ge; 71 pts</strong> (Estudiantes 50 + Director 50) = <strong>RATIFICADO</strong> en la materia. Nota <strong>&le; 70 pts</strong> = <strong>NO RATIFICADO</strong>.
                 </p>
               </div>
-              <div class="flex items-center gap-2">
+
+              <!-- Botones de Acción y Partes de Talento Humano -->
+              <div class="flex flex-wrap items-center gap-2">
+                <!-- Partes de Talento Humano -->
+                <div class="inline-flex items-center gap-1 bg-muted/60 border border-border rounded-xl p-1">
+                  <span class="text-[10px] font-black uppercase text-muted-foreground px-1 hidden md:inline">Partes Talento:</span>
+                  <button 
+                    type="button" 
+                    (click)="descargarParteTalento('RATIFICADOS', 'EXCEL')"
+                    title="Exportar Parte Oficial: Docentes Ratificados (Excel/CSV)"
+                    class="text-emerald-700 dark:text-emerald-300 bg-card hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border border-border hover:border-emerald-300 font-bold text-[11px] py-1 px-2.5 rounded-lg flex items-center gap-1 cursor-pointer transition-all">
+                    <i class="pi pi-check-circle text-emerald-600 text-xs"></i>
+                    <span>Ratificados</span>
+                  </button>
+                  <button 
+                    type="button" 
+                    (click)="descargarParteTalento('OBSERVADOS', 'EXCEL')"
+                    title="Exportar Parte Oficial: Reasignados y Observados (Excel/CSV)"
+                    class="text-amber-700 dark:text-amber-300 bg-card hover:bg-amber-50 dark:hover:bg-amber-950/40 border border-border hover:border-amber-300 font-bold text-[11px] py-1 px-2.5 rounded-lg flex items-center gap-1 cursor-pointer transition-all">
+                    <i class="pi pi-exclamation-triangle text-amber-600 text-xs"></i>
+                    <span>Reasignados</span>
+                  </button>
+                  <button 
+                    type="button" 
+                    (click)="descargarParteTalento('ACEFALIAS', 'EXCEL')"
+                    title="Exportar Parte Oficial: Materias Acéfalas sin Docente (Excel/CSV)"
+                    class="text-rose-700 dark:text-rose-300 bg-card hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-border hover:border-rose-300 font-bold text-[11px] py-1 px-2.5 rounded-lg flex items-center gap-1 cursor-pointer transition-all">
+                    <i class="pi pi-question-circle text-rose-600 text-xs"></i>
+                    <span>Acéfalas</span>
+                  </button>
+                </div>
+
                 <button 
                   type="button" 
                   (click)="descargarReporteRatificacionesExcel()"
                   [disabled]="ratificacionesFiltradas().length === 0"
                   class="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-bold text-xs py-2 px-3 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50">
                   <i class="pi pi-file-excel text-emerald-600"></i>
-                  <span>Exportar Excel</span>
+                  <span>Excel General</span>
                 </button>
                 <button 
                   type="button" 
@@ -1406,8 +1499,47 @@ export interface DocenteEvaluacionRow {
                   [disabled]="ratificacionesFiltradas().length === 0"
                   class="bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-bold text-xs py-2 px-3 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50">
                   <i class="pi pi-file-pdf text-rose-600"></i>
-                  <span>Descargar PDF</span>
+                  <span>PDF General</span>
                 </button>
+                @if (filtroCarreraCodigo && (puedeEditarValidacion('DIRECTOR_CARRERA') || puedeEditarValidacion('DIRECTOR_ACADEMICO') || puedeEditarValidacion('VICERRECTOR_INSTITUCIONAL'))) {
+                  <div class="inline-flex items-center gap-1 bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-1">
+                    <span class="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-300 px-1.5 hidden md:inline">Validar Carrera:</span>
+                    @if (puedeEditarValidacion('DIRECTOR_CARRERA')) {
+                      <button
+                        type="button"
+                        (click)="validarTodaLaCarrera('DIRECTOR_CARRERA')"
+                        [disabled]="validandoCarrera() || ratificaciones().length === 0"
+                        title="Marcar como VALIDADO toda la carrera por Director de Carrera (respeta las observadas)"
+                        class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] py-1 px-2.5 rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50">
+                        <i class="pi pi-check-square text-[10px]"></i>
+                        <span>Dir. Carrera</span>
+                      </button>
+                    }
+                    @if (puedeEditarValidacion('DIRECTOR_ACADEMICO')) {
+                      <button
+                        type="button"
+                        (click)="validarTodaLaCarrera('DIRECTOR_ACADEMICO')"
+                        [disabled]="validandoCarrera() || ratificaciones().length === 0"
+                        title="Marcar como VALIDADO toda la carrera por Dirección Académica (respeta las observadas)"
+                        class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] py-1 px-2.5 rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50">
+                        <i class="pi pi-check-square text-[10px]"></i>
+                        <span>Dir. Académica</span>
+                      </button>
+                    }
+                    @if (puedeEditarValidacion('VICERRECTOR_INSTITUCIONAL')) {
+                      <button
+                        type="button"
+                        (click)="validarTodaLaCarrera('VICERRECTOR_INSTITUCIONAL')"
+                        [disabled]="validandoCarrera() || ratificaciones().length === 0"
+                        title="Marcar como VALIDADO toda la carrera por Vicerrectorado Institucional (respeta las observadas)"
+                        class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] py-1 px-2.5 rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50">
+                        <i class="pi pi-check-square text-[10px]"></i>
+                        <span>Vicerrectorado</span>
+                      </button>
+                    }
+                  </div>
+                }
+
                 <button 
                   type="button" 
                   (click)="cargarRatificaciones()"
@@ -1420,7 +1552,7 @@ export interface DocenteEvaluacionRow {
             </div>
 
             <!-- Controles de Filtro -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
               <!-- Gestión -->
               <div>
                 <label class="block text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground mb-1">
@@ -1484,27 +1616,165 @@ export interface DocenteEvaluacionRow {
                 </select>
               </div>
 
-              <!-- Búsqueda -->
+              <!-- Filtro de Observaciones Multinivel -->
               <div>
                 <label class="block text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground mb-1">
-                  Búsqueda
+                  Observaciones
                 </label>
-                <div class="relative">
+                <select 
+                  [ngModel]="filtroObservaciones()" 
+                  (ngModelChange)="filtroObservaciones.set($event)"
+                  class="w-full bg-muted/70 border border-border rounded-xl px-3 py-2 text-xs font-bold text-foreground outline-none focus:border-primary">
+                  <option value="TODOS">Todas las Observaciones</option>
+                  <option value="SIN_OBSERVACIONES">100% Validadas (Sin Obs.)</option>
+                  <option value="CON_OBSERVACIONES">Con Observaciones</option>
+                  <option value="OBSERVADO_DIRECTOR_CARRERA">Observado: Dir. Carrera</option>
+                  <option value="OBSERVADO_DIRECTOR_ACADEMICO">Observado: Dir. Académico</option>
+                  <option value="OBSERVADO_VICERRECTORADO">Observado: Vicerrectorado</option>
+                </select>
+              </div>
+
+              <!-- Filtro de Cobertura (Asignadas / Acéfalas) -->
+              <div>
+                <label class="block text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground mb-1">
+                  Cobertura
+                </label>
+                <select 
+                  [ngModel]="filtroCobertura()" 
+                  (ngModelChange)="filtroCobertura.set($event)"
+                  class="w-full bg-muted/70 border border-border rounded-xl px-3 py-2 text-xs font-bold text-foreground outline-none focus:border-primary">
+                  <option value="TODAS">Todas las Materias</option>
+                  <option value="ASIGNADAS">Solo con Docente</option>
+                  <option value="ACEFALAS">Solo Acéfalas (Vacantes)</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- Fila secundaria: Plan Curricular, Tipo, Búsqueda, Sobrecarga, Columnas y Selector de Vista -->
+            <div class="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 pt-1">
+              <div class="flex flex-wrap items-center gap-2 flex-1">
+                <!-- Plan Curricular -->
+                <select
+                  [ngModel]="filtroPlanCurricularRat()"
+                  (ngModelChange)="filtroPlanCurricularRat.set($event)"
+                  title="Filtrar por Plan Curricular"
+                  class="bg-muted/70 border border-border rounded-xl px-3 py-2 text-xs font-bold text-foreground outline-none focus:border-primary">
+                  <option value="TODOS">Todos los Planes</option>
+                  @for (plan of planesCurricularesRatificacion(); track plan) {
+                    <option [value]="plan">Plan {{ plan }}</option>
+                  }
+                </select>
+
+                <!-- Tipo de Materia -->
+                <select
+                  [ngModel]="filtroTipoMateriaRat()"
+                  (ngModelChange)="filtroTipoMateriaRat.set($event)"
+                  title="Filtrar por Tipo de Materia"
+                  class="bg-muted/70 border border-border rounded-xl px-3 py-2 text-xs font-bold text-foreground outline-none focus:border-primary">
+                  <option value="TODOS">Todos los Tipos</option>
+                  <option value="TEORICO">Teórico</option>
+                  <option value="PRACTICO">Práctico</option>
+                  <option value="TEORICO_PRACTICO">Teórico-Práctico</option>
+                </select>
+
+                <!-- Búsqueda -->
+                <div class="relative flex-1 min-w-[220px]">
                   <i class="pi pi-search absolute left-3 top-2.5 text-muted-foreground text-xs"></i>
                   <input 
                     type="text" 
                     [ngModel]="busquedaRatificacion()" 
                     (ngModelChange)="busquedaRatificacion.set($event)"
-                    placeholder="Docente, C.I., Asignatura..." 
+                    placeholder="Buscar por docente, C.I., asignatura o código..." 
                     class="w-full bg-muted/70 border border-border rounded-xl pl-8 pr-3 py-2 text-xs text-foreground outline-none focus:border-primary" />
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <!-- Toggle Sobrecarga Docente (>2 materias) -->
+                <button 
+                  type="button" 
+                  (click)="filtroSobrecarga.set(!filtroSobrecarga())"
+                  [class]="filtroSobrecarga() ? 'bg-amber-500 hover:bg-amber-600 text-white border-amber-600 shadow-xs' : 'bg-muted/70 hover:bg-muted text-muted-foreground border-border'"
+                  class="px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer shrink-0">
+                  <i class="pi pi-exclamation-triangle text-xs"></i>
+                  <span>Sobrecarga (>2)</span>
+                  @if (kpisRatificacion().conSobrecarga > 0) {
+                    <span class="px-1.5 py-0.2 rounded-full text-[10px] font-black"
+                          [class]="filtroSobrecarga() ? 'bg-white/30 text-white' : 'bg-amber-500/20 text-amber-700 dark:text-amber-400'">
+                      {{ kpisRatificacion().conSobrecarga }}
+                    </span>
+                  }
+                </button>
+
+                <!-- Botón Configurar Columnas -->
+                <div class="relative">
+                  <button
+                    type="button"
+                    (click)="mostrarConfigColumnas.set(!mostrarConfigColumnas())"
+                    class="px-3 py-2 rounded-xl border border-border bg-card hover:bg-muted text-foreground text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer">
+                    <i class="pi pi-sliders-h text-xs text-primary"></i>
+                    <span>Columnas</span>
+                  </button>
+                  @if (mostrarConfigColumnas()) {
+                    <div class="absolute right-0 mt-2 w-60 bg-card border border-border rounded-xl shadow-xl p-3 z-40 space-y-1.5">
+                      <div class="flex items-center justify-between pb-1.5 border-b border-border">
+                        <span class="text-[10px] font-black uppercase tracking-wider text-muted-foreground">Columnas Visibles</span>
+                        <button type="button" (click)="mostrarConfigColumnas.set(false)" class="text-muted-foreground hover:text-foreground cursor-pointer">
+                          <i class="pi pi-times text-[10px]"></i>
+                        </button>
+                      </div>
+                      @for (col of [
+                        { key: 'docente', label: 'Docente' },
+                        { key: 'sedeCarrera', label: 'Sede / Carrera / Sem.' },
+                        { key: 'planCurricular', label: 'Plan Curricular' },
+                        { key: 'asignatura', label: 'Asignatura' },
+                        { key: 'tipoMateria', label: 'Tipo (Teórica/Práctica)' },
+                        { key: 'notaDirector', label: 'Nota Director' },
+                        { key: 'notaEstudiantes', label: 'Nota Estudiantes' },
+                        { key: 'notaFinal', label: 'Nota Final' },
+                        { key: 'estado', label: 'Estado Ratificación' },
+                        { key: 'observaciones', label: 'Observaciones Multinivel' },
+                        { key: 'acciones', label: 'Acciones' }
+                      ]; track col.key) {
+                        <label class="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-muted/60 cursor-pointer text-xs text-foreground">
+                          <input
+                            type="checkbox"
+                            [checked]="columnasRatificacion()[col.key]"
+                            (change)="toggleColumnaRatificacion(col.key)"
+                            class="rounded border-border text-primary focus:ring-primary" />
+                          <span>{{ col.label }}</span>
+                        </label>
+                      }
+                    </div>
+                  }
+                </div>
+
+                <!-- Selector de Modo de Vista -->
+                <div class="inline-flex items-center p-1 rounded-xl bg-muted/70 border border-border">
+                  <button
+                    type="button"
+                    (click)="modoVistaRatificaciones.set('tabla')"
+                    [class]="modoVistaRatificaciones() === 'tabla' ? 'bg-card text-primary shadow-xs font-black' : 'text-muted-foreground hover:text-foreground font-bold'"
+                    class="px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition-all cursor-pointer">
+                    <i class="pi pi-table text-xs"></i>
+                    <span>Lista de grupos</span>
+                  </button>
+                  <button
+                    type="button"
+                    (click)="modoVistaRatificaciones.set('curricular')"
+                    [class]="modoVistaRatificaciones() === 'curricular' ? 'bg-card text-primary shadow-xs font-black' : 'text-muted-foreground hover:text-foreground font-bold'"
+                    class="px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition-all cursor-pointer">
+                    <i class="pi pi-sitemap text-xs"></i>
+                    <span>Plan Curricular</span>
+                  </button>
                 </div>
               </div>
             </div>
 
             <!-- KPIs de Ratificación -->
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-2">
               <div class="bg-muted/30 border border-border rounded-xl p-3 text-center">
-                <span class="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground block">Materias Evaluadas</span>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground block">Materias Totales</span>
                 <span class="text-xl font-black text-foreground">{{ kpisRatificacion().total }}</span>
               </div>
               <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 text-center">
@@ -1517,9 +1787,17 @@ export interface DocenteEvaluacionRow {
                 <span class="text-xl font-black text-rose-600">{{ kpisRatificacion().noRatificados }}</span>
                 <span class="text-[10px] text-rose-700 font-bold ml-1">({{ kpisRatificacion().pctNoRatificados }}%)</span>
               </div>
+              <div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3 text-center">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-400 block">Materias Acéfalas</span>
+                <span class="text-xl font-black text-amber-600">{{ kpisRatificacion().acefalas }}</span>
+              </div>
               <div class="bg-purple-500/10 border border-purple-500/30 rounded-xl p-3 text-center">
-                <span class="text-[10px] font-extrabold uppercase tracking-wider text-purple-700 dark:text-purple-400 block">Overrides / Manuales</span>
-                <span class="text-xl font-black text-purple-600">{{ kpisRatificacion().modificados }}</span>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-purple-700 dark:text-purple-400 block">Con Observaciones</span>
+                <span class="text-xl font-black text-purple-600">{{ kpisRatificacion().conObservaciones }}</span>
+              </div>
+              <div class="bg-orange-500/10 border border-orange-500/30 rounded-xl p-3 text-center">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-orange-700 dark:text-orange-400 block">Sobrecarga (>2 mat)</span>
+                <span class="text-xl font-black text-orange-600">{{ kpisRatificacion().conSobrecarga }}</span>
               </div>
             </div>
           </div>
@@ -1537,112 +1815,795 @@ export interface DocenteEvaluacionRow {
                 No se encontraron registros de ratificación para los filtros seleccionados.
               </div>
             } @else {
+              @if (ordenRatificaciones().length > 0) {
+                <div class="px-4 py-2 bg-primary/5 border-b border-border flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="font-black uppercase text-primary flex items-center gap-1">
+                      <i class="pi pi-sort-alt text-[10px]"></i> Orden activo (Prioridad):
+                    </span>
+                    @for (regla of ordenRatificaciones(); track regla.columna; let i = $index) {
+                      <button
+                        type="button"
+                        (click)="alternarOrdenColumna(regla.columna)"
+                        title="Click para invertir dirección o quitar"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-card border border-primary/30 text-foreground font-bold hover:border-primary cursor-pointer transition-colors">
+                        <span class="w-4 h-4 rounded-full bg-primary text-primary-foreground text-[9px] font-black inline-flex items-center justify-center">{{ i + 1 }}</span>
+                        <span>{{ nombreColumnaOrden(regla.columna) }}</span>
+                        <i [class]="regla.dir === 'asc' ? 'pi pi-arrow-up text-[9px] text-primary' : 'pi pi-arrow-down text-[9px] text-primary'"></i>
+                      </button>
+                    }
+                  </div>
+                  <button
+                    type="button"
+                    (click)="limpiarOrdenRatificaciones()"
+                    class="text-[10px] font-bold text-rose-600 hover:underline flex items-center gap-1 cursor-pointer">
+                    <i class="pi pi-times text-[9px]"></i> Limpiar orden
+                  </button>
+                </div>
+              }
+              @if (modoVistaRatificaciones() === 'tabla') {
               <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse text-xs">
                   <thead class="bg-muted/40 border-b border-border text-[10px] font-black uppercase tracking-wider text-muted-foreground">
                     <tr>
-                      <th class="p-3.5">Docente</th>
-                      <th class="p-3.5">Sede / Carrera</th>
-                      <th class="p-3.5">Asignatura</th>
-                      <th class="p-3.5 text-center">Nota Director<br><span class="text-[9px] font-normal text-muted-foreground">(Máx. 50 pts)</span></th>
-                      <th class="p-3.5 text-center">Nota Estudiantes<br><span class="text-[9px] font-normal text-muted-foreground">(Máx. 50 pts)</span></th>
-                      <th class="p-3.5 text-center">Nota Final<br><span class="text-[9px] font-normal text-muted-foreground">(Máx. 100 pts)</span></th>
-                      <th class="p-3.5 text-center">Estado Ratificación</th>
-                      @if (puedeModificarRatificacion()) {
-                        <th class="p-3.5 text-right">Acción</th>
+                      @if (columnasRatificacion()['docente']) {
+                      <th (click)="alternarOrdenColumna('docente')" title="Click para ordenar (Asc / Desc / Quitar)" class="p-3.5 cursor-pointer select-none hover:bg-muted/80 transition-colors">
+                        <div class="inline-flex items-center gap-1.5">
+                          <span>Docente</span>
+                          @if (obtenerInfoOrden('docente'); as ord) {
+                            <i [class]="ord.dir === 'asc' ? 'pi pi-sort-amount-up-alt text-primary' : 'pi pi-sort-amount-down text-primary'"></i>
+                            <span class="w-3.5 h-3.5 rounded-full bg-primary text-primary-foreground text-[8px] font-black inline-flex items-center justify-center">{{ ord.prioridad }}</span>
+                          } @else {
+                            <i class="pi pi-sort-alt opacity-30 text-[10px]"></i>
+                          }
+                        </div>
+                      </th>
+                      }
+                      @if (columnasRatificacion()['sedeCarrera']) {
+                      <th (click)="alternarOrdenColumna('sedeCarrera')" title="Click para ordenar (Asc / Desc / Quitar)" class="p-3.5 cursor-pointer select-none hover:bg-muted/80 transition-colors">
+                        <div class="inline-flex items-center gap-1.5">
+                          <span>Sede / Carrera</span>
+                          @if (obtenerInfoOrden('sedeCarrera'); as ord) {
+                            <i [class]="ord.dir === 'asc' ? 'pi pi-sort-amount-up-alt text-primary' : 'pi pi-sort-amount-down text-primary'"></i>
+                            <span class="w-3.5 h-3.5 rounded-full bg-primary text-primary-foreground text-[8px] font-black inline-flex items-center justify-center">{{ ord.prioridad }}</span>
+                          } @else {
+                            <i class="pi pi-sort-alt opacity-30 text-[10px]"></i>
+                          }
+                        </div>
+                      </th>
+                      }
+                      @if (columnasRatificacion()['planCurricular']) {
+                      <th class="p-3.5 text-center">Plan</th>
+                      }
+                      @if (columnasRatificacion()['asignatura']) {
+                      <th (click)="alternarOrdenColumna('asignatura')" title="Click para ordenar (Asc / Desc / Quitar)" class="p-3.5 cursor-pointer select-none hover:bg-muted/80 transition-colors">
+                        <div class="inline-flex items-center gap-1.5">
+                          <span>Asignatura</span>
+                          @if (obtenerInfoOrden('asignatura'); as ord) {
+                            <i [class]="ord.dir === 'asc' ? 'pi pi-sort-amount-up-alt text-primary' : 'pi pi-sort-amount-down text-primary'"></i>
+                            <span class="w-3.5 h-3.5 rounded-full bg-primary text-primary-foreground text-[8px] font-black inline-flex items-center justify-center">{{ ord.prioridad }}</span>
+                          } @else {
+                            <i class="pi pi-sort-alt opacity-30 text-[10px]"></i>
+                          }
+                        </div>
+                      </th>
+                      }
+                      @if (columnasRatificacion()['tipoMateria']) {
+                      <th class="p-3.5 text-center">Tipo</th>
+                      }
+                      @if (columnasRatificacion()['notaDirector']) {
+                      <th (click)="alternarOrdenColumna('notaDirector')" title="Click para ordenar (Asc / Desc / Quitar)" class="p-3.5 text-center cursor-pointer select-none hover:bg-muted/80 transition-colors">
+                        <div class="inline-flex items-center justify-center gap-1.5">
+                          <span>Nota Director<br><span class="text-[9px] font-normal text-muted-foreground">(Máx. 50 pts)</span></span>
+                          @if (obtenerInfoOrden('notaDirector'); as ord) {
+                            <i [class]="ord.dir === 'asc' ? 'pi pi-sort-amount-up-alt text-primary' : 'pi pi-sort-amount-down text-primary'"></i>
+                            <span class="w-3.5 h-3.5 rounded-full bg-primary text-primary-foreground text-[8px] font-black inline-flex items-center justify-center">{{ ord.prioridad }}</span>
+                          } @else {
+                            <i class="pi pi-sort-alt opacity-30 text-[10px]"></i>
+                          }
+                        </div>
+                      </th>
+                      }
+                      @if (columnasRatificacion()['notaEstudiantes']) {
+                      <th (click)="alternarOrdenColumna('notaEstudiantes')" title="Click para ordenar (Asc / Desc / Quitar)" class="p-3.5 text-center cursor-pointer select-none hover:bg-muted/80 transition-colors">
+                        <div class="inline-flex items-center justify-center gap-1.5">
+                          <span>Nota Estudiantes<br><span class="text-[9px] font-normal text-muted-foreground">(Máx. 50 pts)</span></span>
+                          @if (obtenerInfoOrden('notaEstudiantes'); as ord) {
+                            <i [class]="ord.dir === 'asc' ? 'pi pi-sort-amount-up-alt text-primary' : 'pi pi-sort-amount-down text-primary'"></i>
+                            <span class="w-3.5 h-3.5 rounded-full bg-primary text-primary-foreground text-[8px] font-black inline-flex items-center justify-center">{{ ord.prioridad }}</span>
+                          } @else {
+                            <i class="pi pi-sort-alt opacity-30 text-[10px]"></i>
+                          }
+                        </div>
+                      </th>
+                      }
+                      @if (columnasRatificacion()['notaFinal']) {
+                      <th (click)="alternarOrdenColumna('notaFinal')" title="Click para ordenar (Asc / Desc / Quitar)" class="p-3.5 text-center cursor-pointer select-none hover:bg-muted/80 transition-colors">
+                        <div class="inline-flex items-center justify-center gap-1.5">
+                          <span>Nota Final<br><span class="text-[9px] font-normal text-muted-foreground">(Máx. 100 pts)</span></span>
+                          @if (obtenerInfoOrden('notaFinal'); as ord) {
+                            <i [class]="ord.dir === 'asc' ? 'pi pi-sort-amount-up-alt text-primary' : 'pi pi-sort-amount-down text-primary'"></i>
+                            <span class="w-3.5 h-3.5 rounded-full bg-primary text-primary-foreground text-[8px] font-black inline-flex items-center justify-center">{{ ord.prioridad }}</span>
+                          } @else {
+                            <i class="pi pi-sort-alt opacity-30 text-[10px]"></i>
+                          }
+                        </div>
+                      </th>
+                      }
+                      @if (columnasRatificacion()['estado']) {
+                      <th (click)="alternarOrdenColumna('estado')" title="Click para ordenar (Asc / Desc / Quitar)" class="p-3.5 text-center cursor-pointer select-none hover:bg-muted/80 transition-colors">
+                        <div class="inline-flex items-center justify-center gap-1.5">
+                          <span>Estado Ratificación</span>
+                          @if (obtenerInfoOrden('estado'); as ord) {
+                            <i [class]="ord.dir === 'asc' ? 'pi pi-sort-amount-up-alt text-primary' : 'pi pi-sort-amount-down text-primary'"></i>
+                            <span class="w-3.5 h-3.5 rounded-full bg-primary text-primary-foreground text-[8px] font-black inline-flex items-center justify-center">{{ ord.prioridad }}</span>
+                          } @else {
+                            <i class="pi pi-sort-alt opacity-30 text-[10px]"></i>
+                          }
+                        </div>
+                      </th>
+                      }
+                      @if (columnasRatificacion()['observaciones']) {
+                      <th (click)="alternarOrdenColumna('observaciones')" title="Click para ordenar (Asc / Desc / Quitar)" class="p-3.5 text-center cursor-pointer select-none hover:bg-muted/80 transition-colors">
+                        <div class="inline-flex items-center justify-center gap-1.5">
+                          <span>Observaciones Multinivel</span>
+                          @if (obtenerInfoOrden('observaciones'); as ord) {
+                            <i [class]="ord.dir === 'asc' ? 'pi pi-sort-amount-up-alt text-primary' : 'pi pi-sort-amount-down text-primary'"></i>
+                            <span class="w-3.5 h-3.5 rounded-full bg-primary text-primary-foreground text-[8px] font-black inline-flex items-center justify-center">{{ ord.prioridad }}</span>
+                          } @else {
+                            <i class="pi pi-sort-alt opacity-30 text-[10px]"></i>
+                          }
+                        </div>
+                      </th>
+                      }
+                      @if (columnasRatificacion()['acciones']) {
+                      <th class="p-3.5 text-right">Acciones</th>
                       }
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-border">
                     @for (r of ratificacionesFiltradas(); track r.id) {
-                      <tr class="hover:bg-muted/20 transition-colors">
+                      <tr [class]="r.acefala ? 'bg-rose-500/5 hover:bg-muted/20 transition-colors' : 'hover:bg-muted/20 transition-colors'">
                         <!-- Docente -->
+                        @if (columnasRatificacion()['docente']) {
                         <td class="p-3.5 font-bold text-foreground">
-                          <div>{{ r.docenteNombre }}</div>
-                          @if (r.docenteCi) {
-                            <div class="text-[10px] font-mono text-muted-foreground font-normal">CI: {{ r.docenteCi }}</div>
+                          @if (r.acefala) {
+                            <div class="text-rose-600 dark:text-rose-400 font-extrabold flex items-center gap-1.5">
+                              <i class="pi pi-exclamation-circle text-xs"></i>
+                              <span>SIN DOCENTE ASIGNADO</span>
+                            </div>
+                            <div class="text-[10px] text-muted-foreground font-normal">Materia en pensum sin grupo activo</div>
+                          } @else {
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                              <span>{{ r.docenteNombre }}</span>
+                              @if (r.tieneSobrecarga) {
+                                <span class="px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 text-[9px] font-black tracking-tight"
+                                      title="Docente con más de 2 materias asignadas en esta gestión">
+                                  ⚠️ {{ r.totalAsignaturasDocente }} Asignaturas
+                                </span>
+                              }
+                            </div>
+                            @if (r.docenteCi) {
+                              <div class="text-[10px] font-mono text-muted-foreground font-normal">CI: {{ r.docenteCi }}</div>
+                            }
                           }
                         </td>
+                        }
 
                         <!-- Sede / Carrera -->
+                        @if (columnasRatificacion()['sedeCarrera']) {
                         <td class="p-3.5">
-                          <span class="inline-block px-1.5 py-0.5 rounded bg-muted text-[10px] font-bold text-foreground border border-border mr-1">
-                            {{ r.sedeCodigo }}
-                          </span>
-                          <span class="text-[11px] text-muted-foreground">{{ r.carreraNombre || r.carreraCodigo }}</span>
+                          <div class="flex items-center gap-1">
+                            <span class="inline-block px-1.5 py-0.5 rounded bg-muted text-[10px] font-bold text-foreground border border-border">
+                              {{ r.sedeCodigo }}
+                            </span>
+                            @if (r.semestre) {
+                              <span class="inline-block px-1.5 py-0.5 rounded bg-primary/10 text-[10px] font-bold text-primary">
+                                Sem. {{ r.semestre }}
+                              </span>
+                            }
+                          </div>
+                          <span class="text-[11px] text-muted-foreground block mt-0.5">{{ r.carreraNombre || r.carreraCodigo }}</span>
                         </td>
+                        }
+
+                        <!-- Plan Curricular -->
+                        @if (columnasRatificacion()['planCurricular']) {
+                        <td class="p-3.5 text-center">
+                          @if (r.planCurricular) {
+                            <span class="inline-block px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-mono text-[10px] font-bold">
+                              {{ r.planCurricular }}
+                            </span>
+                          } @else {
+                            <span class="text-muted-foreground text-[10px]">—</span>
+                          }
+                        </td>
+                        }
 
                         <!-- Asignatura -->
+                        @if (columnasRatificacion()['asignatura']) {
                         <td class="p-3.5">
-                          <div class="flex items-center gap-1.5">
+                          <div class="flex flex-wrap items-center gap-1.5">
                             <span class="px-1.5 py-0.5 rounded bg-primary/10 text-primary font-mono text-[10px] font-black">
                               {{ r.materiaCodigo }}
                             </span>
-                            @if (r.grupoCodigo) {
+                            @if (r.grupoCodigo && r.grupoCodigo !== 'SIN_GRUPO') {
                               <span class="text-[10px] font-bold text-muted-foreground">G: {{ r.grupoCodigo }}</span>
                             }
+                            @if (r.acefala) {
+                              <span class="px-1.5 py-0.2 rounded bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300 text-[9px] font-black border border-rose-200">
+                                ACÉFALA
+                              </span>
+                            }
+                            @if (r.esAsignacionDirector && !r.esReasignacionMateria) {
+                              <span class="px-1.5 py-0.2 rounded bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 text-[9px] font-bold border border-purple-200"
+                                    title="Materia o grupo asignado manualmente por el Director">
+                                Asignación Dir.
+                              </span>
+                            }
+                            @if (r.esReasignacionMateria) {
+                              <span class="px-1.5 py-0.2 rounded bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-[9px] font-black border border-indigo-200"
+                                    [title]="r.reasignadaOrigenTexto || 'Reasignación de materia'">
+                                <i class="pi pi-arrow-right-arrow-left text-[8px] mr-0.5"></i> {{ r.reasignadaOrigenTexto || 'Reasignada' }}
+                              </span>
+                            }
+                            @if (puedeOperar() && !r.reasignadaAotraMateria) {
+                              <button
+                                type="button"
+                                (click)="toggleProyeccionMateria(r)"
+                                [title]="r.materiaHabilitada === false ? 'Materia DESHABILITADA en proyección. Click para habilitar.' : 'Materia HABILITADA en proyección. Click para deshabilitar.'"
+                                [class]="r.materiaHabilitada === false
+                                  ? 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+                                  : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'"
+                                class="px-1.5 py-0.2 rounded border text-[9px] font-bold inline-flex items-center gap-1 cursor-pointer hover:opacity-80 transition-opacity">
+                                <i [class]="r.materiaHabilitada === false ? 'pi pi-eye-slash text-[8px]' : 'pi pi-check-circle text-[8px]'"></i>
+                                <span>{{ r.materiaHabilitada === false ? 'Deshabilitada' : 'Habilitada' }}</span>
+                              </button>
+                            } @else if (r.materiaHabilitada === false) {
+                              <span class="px-1.5 py-0.2 rounded bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 text-[9px] font-bold inline-flex items-center gap-1">
+                                <i class="pi pi-eye-slash text-[8px]"></i> Deshabilitada
+                              </span>
+                            }
                           </div>
-                          <div class="text-foreground font-bold mt-0.5">{{ r.materiaNombre }}</div>
+                          <div class="font-bold mt-0.5" [class]="r.materiaHabilitada === false || r.reasignadaAotraMateria ? 'text-muted-foreground line-through' : 'text-foreground'">
+                            {{ r.materiaNombre }}
+                          </div>
+                          @if (r.reasignadaAotraMateria) {
+                            <div class="mt-1 text-[10px] font-bold text-amber-700 dark:text-amber-400 flex items-center gap-1">
+                              <i class="pi pi-directions text-[9px]"></i>
+                              <span>Reasignada a: {{ r.reasignadaDestinoTexto }}</span>
+                            </div>
+                          } @else if (r.materiaHabilitada === false && !r.acefala && r.estadoDefinitivo !== 'DESHABILITADA' && r.validacionDirectorCarrera?.estado !== 'OBSERVADO') {
+                            <button
+                              type="button"
+                              (click)="abrirModalObservacion(r, 'DIRECTOR_CARRERA', 'OBSERVADO')"
+                              class="mt-1 px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/40 text-rose-700 dark:text-rose-300 text-[9px] font-black inline-flex items-center gap-1 cursor-pointer hover:bg-rose-500/25">
+                              <i class="pi pi-exclamation-triangle text-[9px]"></i>
+                              <span>Requiere Observación Obligatoria (Click para registrar)</span>
+                            </button>
+                          }
                         </td>
+                        }
+
+                        <!-- Tipo de Materia -->
+                        @if (columnasRatificacion()['tipoMateria']) {
+                        <td class="p-3.5 text-center">
+                          @if (r.tipoMateria) {
+                            <span class="inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase border"
+                                  [class]="r.tipoMateria === 'TEORICO'
+                                    ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30'
+                                    : (r.tipoMateria === 'PRACTICO'
+                                      ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                                      : 'bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/30')">
+                              {{ etiquetaTipoMateria(r.tipoMateria) }}
+                            </span>
+                          } @else {
+                            <span class="text-muted-foreground text-[10px]">—</span>
+                          }
+                        </td>
+                        }
 
                         <!-- Nota Director -->
-                        <td class="p-3.5 text-center font-mono font-bold text-foreground">
-                          {{ r.notaDirector50 !== null && r.notaDirector50 !== undefined ? (r.notaDirector50 | number:'1.1-1') : '—' }}
+                        @if (columnasRatificacion()['notaDirector']) {
+                        <td class="p-3.5 text-center font-mono font-bold text-foreground" [class.opacity-50]="r.reasignadaAotraMateria">
+                          @if (r.esReasignacionMateria || (!r.acefala && !r.esAsignacionDirector && r.estadoDefinitivo !== 'REASIGNADO' && r.estadoDefinitivo !== 'ASIGNADO_DIRECTOR' && r.estadoDefinitivo !== 'DESHABILITADA')) {
+                            {{ r.notaDirector50 !== null && r.notaDirector50 !== undefined ? (r.notaDirector50 | number:'1.1-1') : '—' }}
+                          } @else {
+                            <span class="text-muted-foreground text-xs">—</span>
+                          }
                         </td>
+                        }
 
                         <!-- Nota Estudiantes -->
-                        <td class="p-3.5 text-center font-mono font-bold text-foreground">
-                          {{ r.notaEstudiantes50 !== null && r.notaEstudiantes50 !== undefined ? (r.notaEstudiantes50 | number:'1.1-1') : '—' }}
+                        @if (columnasRatificacion()['notaEstudiantes']) {
+                        <td class="p-3.5 text-center font-mono font-bold text-foreground" [class.opacity-50]="r.reasignadaAotraMateria">
+                          @if (r.esReasignacionMateria || (!r.acefala && !r.esAsignacionDirector && r.estadoDefinitivo !== 'REASIGNADO' && r.estadoDefinitivo !== 'ASIGNADO_DIRECTOR' && r.estadoDefinitivo !== 'DESHABILITADA')) {
+                            {{ r.notaEstudiantes50 !== null && r.notaEstudiantes50 !== undefined ? (r.notaEstudiantes50 | number:'1.1-1') : '—' }}
+                          } @else {
+                            <span class="text-muted-foreground text-xs">—</span>
+                          }
                         </td>
+                        }
 
                         <!-- Nota Final -->
-                        <td class="p-3.5 text-center">
-                          <span class="font-mono font-black text-sm px-2 py-0.5 rounded-lg border"
-                                [class]="r.notaFinal100 >= 71 ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200' : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200'">
-                            {{ r.notaFinal100 !== null && r.notaFinal100 !== undefined ? (r.notaFinal100 | number:'1.1-1') : '0.0' }}
-                          </span>
+                        @if (columnasRatificacion()['notaFinal']) {
+                        <td class="p-3.5 text-center" [class.opacity-50]="r.reasignadaAotraMateria">
+                          @if (r.esReasignacionMateria || (!r.acefala && !r.esAsignacionDirector && r.estadoDefinitivo !== 'REASIGNADO' && r.estadoDefinitivo !== 'ASIGNADO_DIRECTOR' && r.estadoDefinitivo !== 'DESHABILITADA')) {
+                            <span class="font-mono font-black text-sm px-2 py-0.5 rounded-lg border"
+                                  [class]="r.notaFinal100 >= 71 ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200' : 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200'">
+                              {{ r.notaFinal100 !== null && r.notaFinal100 !== undefined ? (r.notaFinal100 | number:'1.1-1') : '0.0' }}
+                            </span>
+                          } @else {
+                            <span class="text-muted-foreground text-xs">—</span>
+                          }
                         </td>
+                        }
 
                         <!-- Estado Ratificación -->
+                        @if (columnasRatificacion()['estado']) {
                         <td class="p-3.5 text-center">
-                          <div class="inline-flex flex-col items-center gap-1">
-                            @if ((r.estadoFinal || r.estadoDefinitivo) === 'RATIFICADO') {
-                              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 text-[10px] font-black uppercase tracking-wider">
-                                <i class="pi pi-check text-[9px]"></i> RATIFICADO
-                              </span>
-                            } @else {
-                              <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700 text-[10px] font-black uppercase tracking-wider">
-                                <i class="pi pi-times text-[9px]"></i> NO RATIFICADO
-                              </span>
-                            }
+                          @if (r.estadoDefinitivo === 'DESHABILITADA') {
+                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 text-[10px] font-bold uppercase">
+                              <i class="pi pi-eye-slash text-[9px]"></i> DESHABILITADA
+                            </span>
+                          } @else if (r.acefala) {
+                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 text-[10px] font-bold uppercase">
+                              PENDIENTE ASIGNACIÓN
+                            </span>
+                          } @else if (r.reasignadaAotraMateria) {
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 border border-amber-300 text-[10px] font-black uppercase tracking-wider">
+                              <i class="pi pi-directions text-[9px]"></i> REASIGNADA
+                            </span>
+                          } @else if (!r.esReasignacionMateria && (r.esAsignacionDirector || r.estadoDefinitivo === 'REASIGNADO' || r.estadoDefinitivo === 'ASIGNADO_DIRECTOR')) {
+                            <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-100 dark:bg-indigo-950/70 text-indigo-800 dark:text-indigo-300 border border-indigo-300 dark:border-indigo-700 text-[10px] font-black uppercase tracking-wider">
+                              <i class="pi pi-sync text-[9px]"></i> {{ r.estadoDefinitivo === 'REASIGNADO' ? 'REASIGNACIÓN DE GRUPO' : 'ASIGNACIÓN DIR.' }}
+                            </span>
+                          } @else {
+                            <div class="inline-flex flex-col items-center gap-1">
+                              @if ((r.estadoFinal || r.estadoDefinitivo) === 'RATIFICADO') {
+                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 text-[10px] font-black uppercase tracking-wider">
+                                  <i class="pi pi-check text-[9px]"></i> RATIFICADO
+                                </span>
+                              } @else {
+                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-800 dark:text-rose-300 border border-rose-300 dark:border-rose-700 text-[10px] font-black uppercase tracking-wider">
+                                  <i class="pi pi-times text-[9px]"></i> NO RATIFICADO
+                                </span>
+                              }
 
-                            @if (r.modificadoManualmente || r.esModificadoManualmente) {
-                              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-purple-100 dark:bg-purple-950 text-purple-800 dark:text-purple-300 text-[9px] font-bold border border-purple-200"
-                                    [title]="'Modificado por: ' + (r.modificadoPorNombre || r.modificadoPor || r.modificadoPorUsuario) + '\nMotivo: ' + (r.motivoModificacion || 'Sin detalle')">
-                                <i class="pi pi-pencil text-[8px]"></i> Modificado Manualmente
-                              </span>
+                              @if (r.modificadoManualmente || r.esModificadoManualmente) {
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-purple-100 dark:purple-950 text-purple-800 dark:text-purple-300 text-[9px] font-bold border border-purple-200"
+                                      [title]="'Modificado por: ' + (r.modificadoPorNombre || r.modificadoPor || r.modificadoPorUsuario) + '\nMotivo: ' + (r.motivoModificacion || 'Sin detalle')">
+                                  <i class="pi pi-pencil text-[8px]"></i> Modificado Manualmente
+                                </span>
+                              }
+                            </div>
+                          }
+                        </td>
+                        }
+
+                        <!-- Observaciones Multinivel (Directores y Vicerrectorado) -->
+                        @if (columnasRatificacion()['observaciones']) {
+                        <td class="p-3.5 text-center">
+                          <div class="inline-flex flex-col gap-1.5 w-full max-w-[190px] mx-auto text-[10px]">
+                            <!-- Dir. Carrera -->
+                            <button 
+                              type="button" 
+                              (click)="abrirModalObservacion(r, 'DIRECTOR_CARRERA')"
+                              [disabled]="!puedeEditarValidacion('DIRECTOR_CARRERA')"
+                              [title]="(r.validacionDirectorCarrera?.usuarioNombre ? 'Por: ' + r.validacionDirectorCarrera?.usuarioNombre + '\n' : '') + (r.validacionDirectorCarrera?.observacion || 'Click para validar u observar como Director de Carrera')"
+                              class="w-full px-2 py-1 rounded-lg border text-left flex flex-col gap-0.5 transition-colors cursor-pointer disabled:cursor-default"
+                              [class]="r.validacionDirectorCarrera?.estado === 'OBSERVADO' ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 text-rose-700 dark:text-rose-300 font-black' : (r.validacionDirectorCarrera?.estado === 'VALIDADO' ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 text-emerald-700 dark:text-emerald-300 font-bold' : 'bg-muted/40 border-border text-muted-foreground hover:bg-muted')">
+                              <div class="w-full flex items-center justify-between gap-1">
+                                <span class="flex items-center gap-1 truncate">
+                                  <i [class]="r.validacionDirectorCarrera?.estado === 'OBSERVADO' ? 'pi pi-exclamation-triangle text-rose-600' : (r.validacionDirectorCarrera?.estado === 'VALIDADO' ? 'pi pi-check text-emerald-600' : 'pi pi-circle text-[8px]')"></i>
+                                  <span>Dir. Carrera</span>
+                                </span>
+                                <span class="flex items-center gap-1 shrink-0 font-mono text-[9px]">
+                                  @if (r.validacionDirectorCarrera?.adjuntoPdfNombre) {
+                                    <i class="pi pi-paperclip text-primary" title="Tiene respaldo PDF adjunto"></i>
+                                  }
+                                  <span>{{ r.validacionDirectorCarrera?.estado || 'PENDIENTE' }}</span>
+                                </span>
+                              </div>
+                              @if (r.validacionDirectorCarrera?.estado === 'OBSERVADO' && r.validacionDirectorCarrera?.usuarioNombre) {
+                                <span class="text-[8px] font-normal opacity-80 truncate w-full pl-3.5">
+                                  Por: {{ r.validacionDirectorCarrera?.usuarioNombre }}
+                                </span>
+                              }
+                            </button>
+
+                            <!-- Dir. Académico -->
+                            <button 
+                              type="button" 
+                              (click)="abrirModalObservacion(r, 'DIRECTOR_ACADEMICO')"
+                              [disabled]="!puedeEditarValidacion('DIRECTOR_ACADEMICO')"
+                              [title]="(r.validacionDirectorAcademico?.usuarioNombre ? 'Por: ' + r.validacionDirectorAcademico?.usuarioNombre + '\n' : '') + (r.validacionDirectorAcademico?.observacion || 'Click para validar u observar como Dirección Académica')"
+                              class="w-full px-2 py-1 rounded-lg border text-left flex flex-col gap-0.5 transition-colors cursor-pointer disabled:cursor-default"
+                              [class]="r.validacionDirectorAcademico?.estado === 'OBSERVADO' ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 text-rose-700 dark:text-rose-300 font-black' : (r.validacionDirectorAcademico?.estado === 'VALIDADO' ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 text-emerald-700 dark:text-emerald-300 font-bold' : 'bg-muted/40 border-border text-muted-foreground hover:bg-muted')">
+                              <div class="w-full flex items-center justify-between gap-1">
+                                <span class="flex items-center gap-1 truncate">
+                                  <i [class]="r.validacionDirectorAcademico?.estado === 'OBSERVADO' ? 'pi pi-exclamation-triangle text-rose-600' : (r.validacionDirectorAcademico?.estado === 'VALIDADO' ? 'pi pi-check text-emerald-600' : 'pi pi-circle text-[8px]')"></i>
+                                  <span>Dir. Académico</span>
+                                </span>
+                                <span class="flex items-center gap-1 shrink-0 font-mono text-[9px]">
+                                  @if (r.validacionDirectorAcademico?.adjuntoPdfNombre) {
+                                    <i class="pi pi-paperclip text-primary" title="Tiene respaldo PDF adjunto"></i>
+                                  }
+                                  <span>{{ r.validacionDirectorAcademico?.estado || 'PENDIENTE' }}</span>
+                                </span>
+                              </div>
+                              @if (r.validacionDirectorAcademico?.estado === 'OBSERVADO' && r.validacionDirectorAcademico?.usuarioNombre) {
+                                <span class="text-[8px] font-normal opacity-80 truncate w-full pl-3.5">
+                                  Por: {{ r.validacionDirectorAcademico?.usuarioNombre }}
+                                </span>
+                              }
+                            </button>
+
+                            <!-- Vicerrectorado -->
+                            <button 
+                              type="button" 
+                              (click)="abrirModalObservacion(r, 'VICERRECTOR_INSTITUCIONAL')"
+                              [disabled]="!puedeEditarValidacion('VICERRECTOR_INSTITUCIONAL')"
+                              [title]="(r.validacionVicerrectorado?.usuarioNombre ? 'Por: ' + r.validacionVicerrectorado?.usuarioNombre + '\n' : '') + (r.validacionVicerrectorado?.observacion || 'Click para validar u observar como Vicerrectorado')"
+                              class="w-full px-2 py-1 rounded-lg border text-left flex flex-col gap-0.5 transition-colors cursor-pointer disabled:cursor-default"
+                              [class]="r.validacionVicerrectorado?.estado === 'OBSERVADO' ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 text-rose-700 dark:text-rose-300 font-black' : (r.validacionVicerrectorado?.estado === 'VALIDADO' ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 text-emerald-700 dark:text-emerald-300 font-bold' : 'bg-muted/40 border-border text-muted-foreground hover:bg-muted')">
+                              <div class="w-full flex items-center justify-between gap-1">
+                                <span class="flex items-center gap-1 truncate">
+                                  <i [class]="r.validacionVicerrectorado?.estado === 'OBSERVADO' ? 'pi pi-exclamation-triangle text-rose-600' : (r.validacionVicerrectorado?.estado === 'VALIDADO' ? 'pi pi-check text-emerald-600' : 'pi pi-circle text-[8px]')"></i>
+                                  <span>Vicerrectorado</span>
+                                </span>
+                                <span class="flex items-center gap-1 shrink-0 font-mono text-[9px]">
+                                  @if (r.validacionVicerrectorado?.adjuntoPdfNombre) {
+                                    <i class="pi pi-paperclip text-primary" title="Tiene respaldo PDF adjunto"></i>
+                                  }
+                                  <span>{{ r.validacionVicerrectorado?.estado || 'PENDIENTE' }}</span>
+                                </span>
+                              </div>
+                              @if (r.validacionVicerrectorado?.estado === 'OBSERVADO' && r.validacionVicerrectorado?.usuarioNombre) {
+                                <span class="text-[8px] font-normal opacity-80 truncate w-full pl-3.5">
+                                  Por: {{ r.validacionVicerrectorado?.usuarioNombre }}
+                                </span>
+                              }
+                            </button>
+                          </div>
+                        </td>
+                        }
+
+                        <!-- Acciones -->
+                        @if (columnasRatificacion()['acciones']) {
+                        <td class="p-3.5 text-right">
+                          <div class="inline-flex items-center justify-end gap-1.5">
+                            @if (r.acefala || r.estadoDefinitivo === 'DESHABILITADA') {
+                              @if (r.acefala) {
+                                <button 
+                                  type="button" 
+                                  (click)="abrirModalAsignarAcefalia(r)"
+                                  aria-label="Asignar Docente a Materia Acéfala"
+                                  class="relative group/btn w-8 h-8 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground inline-flex items-center justify-center shadow-xs transition-all hover:scale-105 cursor-pointer">
+                                  <i class="pi pi-user-plus text-xs"></i>
+                                  <span class="pointer-events-none opacity-0 group-hover/btn:opacity-100 translate-y-1 group-hover/btn:translate-y-0 transition-all duration-150 absolute bottom-full right-0 mb-2 px-2.5 py-1 rounded-lg bg-foreground text-background text-[10px] font-bold whitespace-nowrap shadow-lg z-30">
+                                    Asignar Docente
+                                  </span>
+                                </button>
+                              }
+                            } @else {
+                              @if (!r.esAsignacionDirector && r.estadoDefinitivo !== 'REASIGNADO' && r.estadoDefinitivo !== 'ASIGNADO_DIRECTOR') {
+                                <button 
+                                  type="button" 
+                                  (click)="abrirFichaOficialDesdeRatificacion(r)"
+                                  aria-label="Ver Ficha Oficial"
+                                  class="relative group/btn w-8 h-8 rounded-xl border border-primary/30 hover:border-primary bg-primary/10 hover:bg-primary/20 text-primary inline-flex items-center justify-center transition-all hover:scale-105 cursor-pointer">
+                                  <i class="pi pi-file-check text-xs"></i>
+                                  <span class="pointer-events-none opacity-0 group-hover/btn:opacity-100 translate-y-1 group-hover/btn:translate-y-0 transition-all duration-150 absolute bottom-full right-0 mb-2 px-2.5 py-1 rounded-lg bg-foreground text-background text-[10px] font-bold whitespace-nowrap shadow-lg z-30">
+                                    Ver Ficha Oficial
+                                  </span>
+                                </button>
+                              }
+                              @if (puedeOperar() && !r.reasignadaAotraMateria && !r.esReasignacionMateria) {
+                                <button 
+                                  type="button" 
+                                  (click)="abrirModalReasignarDocente(r)"
+                                  aria-label="Reasignar Materia al Docente"
+                                  class="relative group/btn w-8 h-8 rounded-xl border border-amber-500/30 hover:border-amber-500 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-400 inline-flex items-center justify-center transition-all hover:scale-105 cursor-pointer">
+                                  <i class="pi pi-arrow-right-arrow-left text-xs"></i>
+                                  <span class="pointer-events-none opacity-0 group-hover/btn:opacity-100 translate-y-1 group-hover/btn:translate-y-0 transition-all duration-150 absolute bottom-full right-0 mb-2 px-2.5 py-1 rounded-lg bg-foreground text-background text-[10px] font-bold whitespace-nowrap shadow-lg z-30">
+                                    Reasignar Materia al Docente
+                                  </span>
+                                </button>
+                              }
+                            }
+                            @if (puedeOperar()) {
+                              <button 
+                                type="button" 
+                                (click)="abrirModalCrearGrupo(r)"
+                                aria-label="Agregar Nuevo Grupo"
+                                class="relative group/btn w-8 h-8 rounded-xl border border-border hover:border-primary/50 bg-card hover:bg-muted text-primary inline-flex items-center justify-center transition-all hover:scale-105 cursor-pointer">
+                                <i class="pi pi-plus-circle text-xs"></i>
+                                <span class="pointer-events-none opacity-0 group-hover/btn:opacity-100 translate-y-1 group-hover/btn:translate-y-0 transition-all duration-150 absolute bottom-full right-0 mb-2 px-2.5 py-1 rounded-lg bg-foreground text-background text-[10px] font-bold whitespace-nowrap shadow-lg z-30">
+                                  Agregar Nuevo Grupo
+                                </span>
+                              </button>
+                            }
+                            @if (r.esAsignacionDirector && puedeOperar()) {
+                              <button 
+                                type="button" 
+                                (click)="confirmarEliminarAsignacionDirector(r)"
+                                [attr.aria-label]="r.estadoDefinitivo === 'REASIGNADO' ? 'Revertir Reasignación' : 'Quitar Grupo'"
+                                class="relative group/btn w-8 h-8 rounded-xl border border-rose-500/30 hover:border-rose-500 bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-400 inline-flex items-center justify-center transition-all hover:scale-105 cursor-pointer">
+                                <i class="pi pi-trash text-xs"></i>
+                                <span class="pointer-events-none opacity-0 group-hover/btn:opacity-100 translate-y-1 group-hover/btn:translate-y-0 transition-all duration-150 absolute bottom-full right-0 mb-2 px-2.5 py-1 rounded-lg bg-foreground text-background text-[10px] font-bold whitespace-nowrap shadow-lg z-30">
+                                  {{ r.estadoDefinitivo === 'REASIGNADO' ? 'Revertir Reasignación' : 'Quitar Grupo' }}
+                                </span>
+                              </button>
+                            }
+                            @if (puedeModificarRatificacion()) {
+                              <button 
+                                type="button" 
+                                (click)="abrirModalModificarRatificacion(r)"
+                                aria-label="Cambiar Estado de Ratificación"
+                                class="relative group/btn w-8 h-8 rounded-xl border border-purple-500/30 hover:border-purple-500 bg-purple-500/10 hover:bg-purple-500/20 text-purple-700 dark:text-purple-400 inline-flex items-center justify-center transition-all hover:scale-105 cursor-pointer">
+                                <i class="pi pi-sync text-xs"></i>
+                                <span class="pointer-events-none opacity-0 group-hover/btn:opacity-100 translate-y-1 group-hover/btn:translate-y-0 transition-all duration-150 absolute bottom-full right-0 mb-2 px-2.5 py-1 rounded-lg bg-foreground text-background text-[10px] font-bold whitespace-nowrap shadow-lg z-30">
+                                  Cambiar Ratificación
+                                </span>
+                              </button>
                             }
                           </div>
                         </td>
-
-                        <!-- Acciones -->
-                        @if (puedeModificarRatificacion()) {
-                          <td class="p-3.5 text-right">
-                            <button 
-                              type="button" 
-                              (click)="abrirModalModificarRatificacion(r)"
-                              title="Cambiar estado de ratificación para esta materia"
-                              class="border border-border hover:border-primary/50 bg-card hover:bg-muted text-foreground font-bold text-[10px] px-2.5 py-1.5 rounded-lg inline-flex items-center gap-1 shadow-2xs transition-colors cursor-pointer">
-                              <i class="pi pi-sync text-primary text-[9px]"></i>
-                              <span>Cambiar Ratificación</span>
-                            </button>
-                          </td>
                         }
                       </tr>
                     }
                   </tbody>
                 </table>
               </div>
+              } @else {
+                <!-- VISTA PLAN CURRICULAR EN TABLA AGRUPADA POR SEMESTRE -->
+                <div class="p-4 space-y-5 bg-muted/10">
+                  @for (grupo of ratificacionesPorSemestre(); track grupo.semestre) {
+                    <div class="bg-card border border-border rounded-xl overflow-hidden shadow-xs">
+                      <!-- Cabecera del Semestre -->
+                      <div class="px-4 py-2.5 bg-muted/50 border-b border-border flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2">
+                          <span class="px-2.5 py-1 rounded-lg bg-primary text-primary-foreground text-xs font-black tracking-wide">
+                            {{ grupo.label }}
+                          </span>
+                          <span class="text-xs font-bold text-muted-foreground">
+                            {{ grupo.items.length }} {{ grupo.items.length === 1 ? 'asignatura / grupo' : 'asignaturas / grupos' }}
+                          </span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                          @if (grupo.acefalasCount > 0) {
+                            <span class="px-2 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-300 text-[10px] font-black">
+                              {{ grupo.acefalasCount }} {{ grupo.acefalasCount === 1 ? 'Acéfala' : 'Acéfalas' }}
+                            </span>
+                          }
+                        </div>
+                      </div>
+
+                      <!-- Tabla de Materias del Semestre -->
+                      <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse text-xs">
+                          <thead class="bg-muted/30 border-b border-border text-[10px] font-black uppercase tracking-wider text-muted-foreground">
+                            <tr>
+                              @if (columnasRatificacion()['asignatura']) {
+                                <th class="p-3">Asignatura</th>
+                              }
+                              @if (columnasRatificacion()['planCurricular']) {
+                                <th class="p-3 text-center">Plan</th>
+                              }
+                              @if (columnasRatificacion()['tipoMateria']) {
+                                <th class="p-3 text-center">Tipo</th>
+                              }
+                              @if (columnasRatificacion()['docente']) {
+                                <th class="p-3">Docente</th>
+                              }
+                              @if (columnasRatificacion()['sedeCarrera']) {
+                                <th class="p-3">Sede / Carrera</th>
+                              }
+                              @if (columnasRatificacion()['notaDirector']) {
+                                <th class="p-3 text-center">Nota Dir.</th>
+                              }
+                              @if (columnasRatificacion()['notaEstudiantes']) {
+                                <th class="p-3 text-center">Nota Est.</th>
+                              }
+                              @if (columnasRatificacion()['notaFinal']) {
+                                <th class="p-3 text-center">Nota Final</th>
+                              }
+                              @if (columnasRatificacion()['estado']) {
+                                <th class="p-3 text-center">Estado</th>
+                              }
+                              @if (columnasRatificacion()['observaciones']) {
+                                <th class="p-3 text-center">Observaciones</th>
+                              }
+                              @if (columnasRatificacion()['acciones']) {
+                                <th class="p-3 text-right">Acciones</th>
+                              }
+                            </tr>
+                          </thead>
+                          <tbody class="divide-y divide-border">
+                            @for (r of grupo.items; track r.id) {
+                              <tr [class]="r.acefala ? 'bg-rose-500/5 hover:bg-muted/20 transition-colors' : 'hover:bg-muted/20 transition-colors'">
+                                @if (columnasRatificacion()['asignatura']) {
+                                  <td class="p-3">
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                      <span class="px-1.5 py-0.5 rounded bg-primary/10 text-primary font-mono text-[10px] font-black">
+                                        {{ r.materiaCodigo }}
+                                      </span>
+                                      @if (r.grupoCodigo && r.grupoCodigo !== 'SIN_GRUPO') {
+                                        <span class="text-[10px] font-bold text-muted-foreground">G: {{ r.grupoCodigo }}</span>
+                                      }
+                                      @if (puedeOperar() && !r.reasignadaAotraMateria) {
+                                        <button
+                                          type="button"
+                                          (click)="toggleProyeccionMateria(r)"
+                                          [class]="r.materiaHabilitada === false
+                                            ? 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-300'
+                                            : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'"
+                                          class="px-1.5 py-0.2 rounded border text-[9px] font-bold inline-flex items-center gap-1 cursor-pointer hover:opacity-80">
+                                          <i [class]="r.materiaHabilitada === false ? 'pi pi-eye-slash text-[8px]' : 'pi pi-check-circle text-[8px]'"></i>
+                                          <span>{{ r.materiaHabilitada === false ? 'Deshabilitada' : 'Habilitada' }}</span>
+                                        </button>
+                                      }
+                                    </div>
+                                    <div class="font-bold mt-0.5" [class]="r.materiaHabilitada === false || r.reasignadaAotraMateria ? 'text-muted-foreground line-through' : 'text-foreground'">
+                                      {{ r.materiaNombre }}
+                                    </div>
+                                  </td>
+                                }
+                                @if (columnasRatificacion()['planCurricular']) {
+                                  <td class="p-3 text-center">
+                                    @if (r.planCurricular) {
+                                      <span class="inline-block px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-mono text-[10px] font-bold">
+                                        {{ r.planCurricular }}
+                                      </span>
+                                    } @else {
+                                      <span class="text-muted-foreground text-[10px]">—</span>
+                                    }
+                                  </td>
+                                }
+                                @if (columnasRatificacion()['tipoMateria']) {
+                                  <td class="p-3 text-center">
+                                    @if (r.tipoMateria) {
+                                      <span class="inline-block px-2 py-0.5 rounded-full text-[9px] font-black uppercase border"
+                                            [class]="r.tipoMateria === 'TEORICO'
+                                              ? 'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30'
+                                              : (r.tipoMateria === 'PRACTICO'
+                                                ? 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                                                : 'bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/30')">
+                                        {{ etiquetaTipoMateria(r.tipoMateria) }}
+                                      </span>
+                                    } @else {
+                                      <span class="text-muted-foreground text-[10px]">—</span>
+                                    }
+                                  </td>
+                                }
+                                @if (columnasRatificacion()['docente']) {
+                                  <td class="p-3 font-bold text-foreground">
+                                    @if (r.acefala) {
+                                      <span class="text-rose-600 dark:text-rose-400 font-extrabold text-[11px] flex items-center gap-1">
+                                        <i class="pi pi-exclamation-circle text-xs"></i> SIN DOCENTE
+                                      </span>
+                                    } @else {
+                                      <div>{{ r.docenteNombre }}</div>
+                                      @if (r.docenteCi) {
+                                        <div class="text-[10px] font-mono text-muted-foreground font-normal">CI: {{ r.docenteCi }}</div>
+                                      }
+                                    }
+                                  </td>
+                                }
+                                @if (columnasRatificacion()['sedeCarrera']) {
+                                  <td class="p-3">
+                                    <span class="inline-block px-1.5 py-0.5 rounded bg-muted text-[10px] font-bold text-foreground border border-border">{{ r.sedeCodigo }}</span>
+                                    <span class="text-[10px] text-muted-foreground block mt-0.5">{{ r.carreraNombre || r.carreraCodigo }}</span>
+                                  </td>
+                                }
+                                @if (columnasRatificacion()['notaDirector']) {
+                                  <td class="p-3 text-center font-mono font-bold">
+                                    @if (r.esReasignacionMateria || (!r.acefala && !r.esAsignacionDirector && r.estadoDefinitivo !== 'REASIGNADO' && r.estadoDefinitivo !== 'ASIGNADO_DIRECTOR' && r.estadoDefinitivo !== 'DESHABILITADA')) {
+                                      {{ r.notaDirector50 !== null && r.notaDirector50 !== undefined ? (r.notaDirector50 | number:'1.1-1') : '—' }}
+                                    } @else { <span class="text-muted-foreground">—</span> }
+                                  </td>
+                                }
+                                @if (columnasRatificacion()['notaEstudiantes']) {
+                                  <td class="p-3 text-center font-mono font-bold">
+                                    @if (r.esReasignacionMateria || (!r.acefala && !r.esAsignacionDirector && r.estadoDefinitivo !== 'REASIGNADO' && r.estadoDefinitivo !== 'ASIGNADO_DIRECTOR' && r.estadoDefinitivo !== 'DESHABILITADA')) {
+                                      {{ r.notaEstudiantes50 !== null && r.notaEstudiantes50 !== undefined ? (r.notaEstudiantes50 | number:'1.1-1') : '—' }}
+                                    } @else { <span class="text-muted-foreground">—</span> }
+                                  </td>
+                                }
+                                @if (columnasRatificacion()['notaFinal']) {
+                                  <td class="p-3 text-center">
+                                    @if (r.esReasignacionMateria || (!r.acefala && !r.esAsignacionDirector && r.estadoDefinitivo !== 'REASIGNADO' && r.estadoDefinitivo !== 'ASIGNADO_DIRECTOR' && r.estadoDefinitivo !== 'DESHABILITADA')) {
+                                      <span class="font-mono font-black text-xs px-2 py-0.5 rounded border"
+                                            [class]="r.notaFinal100 >= 71 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'">
+                                        {{ r.notaFinal100 !== null && r.notaFinal100 !== undefined ? (r.notaFinal100 | number:'1.1-1') : '0.0' }}
+                                      </span>
+                                    } @else { <span class="text-muted-foreground">—</span> }
+                                  </td>
+                                }
+                                @if (columnasRatificacion()['estado']) {
+                                  <td class="p-3 text-center">
+                                    @if (r.estadoDefinitivo === 'DESHABILITADA') {
+                                      <span class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 text-[9px] font-black">DESHABILITADA</span>
+                                    } @else if (r.acefala) {
+                                      <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-black">PENDIENTE</span>
+                                    } @else if (r.reasignadaAotraMateria) {
+                                      <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[9px] font-black">REASIGNADA</span>
+                                    } @else if (!r.esReasignacionMateria && (r.esAsignacionDirector || r.estadoDefinitivo === 'REASIGNADO' || r.estadoDefinitivo === 'ASIGNADO_DIRECTOR')) {
+                                      <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-[9px] font-black">ASIGNACIÓN DIR.</span>
+                                    } @else {
+                                      <span class="px-2 py-0.5 rounded-full text-[9px] font-black uppercase"
+                                            [class]="(r.estadoFinal || r.estadoDefinitivo) === 'RATIFICADO' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'">
+                                        {{ (r.estadoFinal || r.estadoDefinitivo) === 'RATIFICADO' ? 'RATIFICADO' : 'NO RATIFICADO' }}
+                                      </span>
+                                    }
+                                  </td>
+                                }
+                                @if (columnasRatificacion()['observaciones']) {
+                                  <td class="p-3 text-center">
+                                    <div class="inline-flex items-center gap-1 flex-wrap justify-center">
+                                      <button type="button" (click)="abrirModalObservacion(r, 'DIRECTOR_CARRERA')" [disabled]="!puedeEditarValidacion('DIRECTOR_CARRERA')"
+                                              [class]="r.validacionDirectorCarrera?.estado === 'OBSERVADO' ? 'bg-rose-50 border-rose-300 text-rose-700' : (r.validacionDirectorCarrera?.estado === 'VALIDADO' ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-muted/50 border-border text-muted-foreground')"
+                                              class="px-1.5 py-0.5 rounded border text-[9px] font-bold cursor-pointer disabled:cursor-default">
+                                        DC: {{ r.validacionDirectorCarrera?.estado || 'PEND.' }}
+                                      </button>
+                                      <button type="button" (click)="abrirModalObservacion(r, 'DIRECTOR_ACADEMICO')" [disabled]="!puedeEditarValidacion('DIRECTOR_ACADEMICO')"
+                                              [class]="r.validacionDirectorAcademico?.estado === 'OBSERVADO' ? 'bg-rose-50 border-rose-300 text-rose-700' : (r.validacionDirectorAcademico?.estado === 'VALIDADO' ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-muted/50 border-border text-muted-foreground')"
+                                              class="px-1.5 py-0.5 rounded border text-[9px] font-bold cursor-pointer disabled:cursor-default">
+                                        DA: {{ r.validacionDirectorAcademico?.estado || 'PEND.' }}
+                                      </button>
+                                      <button type="button" (click)="abrirModalObservacion(r, 'VICERRECTOR_INSTITUCIONAL')" [disabled]="!puedeEditarValidacion('VICERRECTOR_INSTITUCIONAL')"
+                                              [class]="r.validacionVicerrectorado?.estado === 'OBSERVADO' ? 'bg-rose-50 border-rose-300 text-rose-700' : (r.validacionVicerrectorado?.estado === 'VALIDADO' ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-muted/50 border-border text-muted-foreground')"
+                                              class="px-1.5 py-0.5 rounded border text-[9px] font-bold cursor-pointer disabled:cursor-default">
+                                        VR: {{ r.validacionVicerrectorado?.estado || 'PEND.' }}
+                                      </button>
+                                    </div>
+                                  </td>
+                                }
+                                @if (columnasRatificacion()['acciones']) {
+                                  <td class="p-3 text-right">
+                                    <div class="inline-flex items-center gap-1 justify-end">
+                                      @if (r.acefala) {
+                                        <button type="button" (click)="abrirModalAsignarAcefalia(r)" title="Asignar Docente"
+                                                class="w-7 h-7 rounded-lg bg-primary text-primary-foreground inline-flex items-center justify-center cursor-pointer hover:opacity-90">
+                                          <i class="pi pi-user-plus text-[11px]"></i>
+                                        </button>
+                                      } @else if (!r.esAsignacionDirector && r.estadoDefinitivo !== 'REASIGNADO' && r.estadoDefinitivo !== 'ASIGNADO_DIRECTOR' && r.estadoDefinitivo !== 'DESHABILITADA') {
+                                        <button type="button" (click)="abrirFichaOficialDesdeRatificacion(r)" title="Ver Ficha Oficial"
+                                                class="w-7 h-7 rounded-lg border border-primary/30 bg-primary/10 text-primary inline-flex items-center justify-center cursor-pointer hover:bg-primary/20">
+                                          <i class="pi pi-file-check text-[11px]"></i>
+                                        </button>
+                                      }
+                                      @if (puedeOperar() && !r.acefala && !r.reasignadaAotraMateria && !r.esReasignacionMateria && r.estadoDefinitivo !== 'DESHABILITADA') {
+                                        <button type="button" (click)="abrirModalReasignarDocente(r)" title="Reasignar Materia al Docente"
+                                                class="w-7 h-7 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-700 inline-flex items-center justify-center cursor-pointer hover:bg-amber-500/20">
+                                          <i class="pi pi-arrow-right-arrow-left text-[11px]"></i>
+                                        </button>
+                                      }
+                                      @if (puedeOperar()) {
+                                        <button type="button" (click)="abrirModalCrearGrupo(r)" title="Agregar Nuevo Grupo"
+                                                class="w-7 h-7 rounded-lg border border-border bg-card text-primary inline-flex items-center justify-center cursor-pointer hover:bg-muted">
+                                          <i class="pi pi-plus-circle text-[11px]"></i>
+                                        </button>
+                                      }
+                                      @if (r.esAsignacionDirector && puedeOperar()) {
+                                        <button type="button" (click)="confirmarEliminarAsignacionDirector(r)" [title]="r.estadoDefinitivo === 'REASIGNADO' ? 'Revertir Reasignación' : 'Quitar Grupo'"
+                                                class="w-7 h-7 rounded-lg border border-rose-500/30 bg-rose-500/10 text-rose-700 inline-flex items-center justify-center cursor-pointer hover:bg-rose-500/20">
+                                          <i class="pi pi-trash text-[11px]"></i>
+                                        </button>
+                                      }
+                                    </div>
+                                  </td>
+                                }
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  }
+                </div>
+              }
             }
           </div>
         </div>
@@ -1903,7 +2864,6 @@ export interface DocenteEvaluacionRow {
                       <th class="py-2.5 px-3">Rol del Sistema</th>
                       <th class="py-2.5 px-4">Título Oficial en Ficha (Firma)</th>
                       <th class="py-2.5 px-3 text-center">¿Firma en Ficha?</th>
-                      <th class="py-2.5 px-3 text-center">Orden</th>
                       <th class="py-2.5 px-3 text-center">Puede Observar</th>
                       <th class="py-2.5 px-3 text-center">Puede Ratificar</th>
                       <th class="py-2.5 px-4 text-right">Acción</th>
@@ -1935,11 +2895,14 @@ export interface DocenteEvaluacionRow {
                           }
                         </td>
                         <td class="py-2.5 px-4">
-                          <input 
-                            type="text" 
-                            [(ngModel)]="f.tituloFirma" 
-                            placeholder="ej. Dirección Académica"
-                            class="w-full text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-border bg-card focus:outline-hidden focus:ring-1 focus:ring-purple-600 shadow-2xs" />
+                          <select 
+                            [ngModel]="f.tituloFirma" 
+                            (ngModelChange)="onCambiarTituloFirma(f, $event)"
+                            class="w-full text-xs font-semibold px-2.5 py-1.5 rounded-lg border border-border bg-card focus:outline-hidden focus:ring-1 focus:ring-purple-600 shadow-2xs cursor-pointer">
+                            <option value="Dirección Académica">Dirección Académica</option>
+                            <option value="Vicerrectorado Institucional">Vicerrectorado Institucional</option>
+                            <option value="Talento Humano">Talento Humano</option>
+                          </select>
                         </td>
                         <td class="py-2.5 px-3 text-center">
                           <button 
@@ -1951,14 +2914,6 @@ export interface DocenteEvaluacionRow {
                             <i [class]="f.esFirmante ? 'pi pi-check text-[9px]' : 'pi pi-times text-[9px]'"></i>
                             <span>{{ f.esFirmante ? 'SÍ FIRMA' : 'NO' }}</span>
                           </button>
-                        </td>
-                        <td class="py-2.5 px-3 text-center">
-                          <input 
-                            type="number" 
-                            [(ngModel)]="f.ordenFirma" 
-                            min="1" 
-                            max="10" 
-                            class="w-14 text-center text-xs font-mono font-bold px-1.5 py-1.5 rounded-lg border border-border bg-card focus:outline-hidden focus:ring-1 focus:ring-purple-600 shadow-2xs" />
                         </td>
                         <td class="py-2.5 px-3 text-center">
                           <button 
@@ -2361,13 +3316,13 @@ export interface DocenteEvaluacionRow {
 
                   <div>
                     <label class="block text-[11px] font-bold text-gray-700 uppercase mb-1">
-                      Retroalimentación Pedagógica del Director:
+                      Observaciones del Director de Académica:
                     </label>
                     <textarea 
                       [(ngModel)]="textoRetroalimentacionDirector"
                       [disabled]="!puedeEditarObservacionesDirector()"
                       rows="2"
-                      placeholder="Ingrese retroalimentación pedagógica y recomendaciones formativas para el docente..."
+                      placeholder="Ingrese observaciones del Director de Académica y recomendaciones para el docente..."
                       class="w-full text-xs p-2.5 rounded-lg border border-gray-300 bg-gray-50/50 text-gray-900 focus:bg-white focus:outline-hidden focus:ring-1 focus:ring-purple-600 disabled:opacity-75 disabled:cursor-not-allowed"></textarea>
                   </div>
 
@@ -2383,7 +3338,7 @@ export interface DocenteEvaluacionRow {
                           <span>Guardando...</span>
                         } @else {
                           <i class="pi pi-save text-xs"></i>
-                          <span>Guardar Observaciones y Retroalimentación</span>
+                          <span>Guardar Observaciones</span>
                         }
                       </button>
                     </div>
@@ -2456,7 +3411,58 @@ export interface DocenteEvaluacionRow {
                   </span>
                 </div>
 
-                <!-- Lista de observaciones previas -->
+                <!-- Validaciones y Observaciones Multinivel (con Respaldo PDF) -->
+                @if (ficha.validacionesRoles && ficha.validacionesRoles.length > 0) {
+                  <div class="space-y-2">
+                    <span class="text-[10px] font-black uppercase tracking-wider text-gray-500 block">
+                      Validaciones y Observaciones Multinivel (Respaldos PDF):
+                    </span>
+                    @for (val of ficha.validacionesRoles; track val.nivelRol) {
+                      <div class="p-3 rounded-lg border space-y-1.5"
+                           [class]="val.estado === 'OBSERVADO' ? 'border-rose-200 bg-rose-50/50' : 'border-emerald-200 bg-emerald-50/40'">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <div class="flex items-center gap-2">
+                            <span class="px-2 py-0.5 rounded text-[9px] font-black uppercase"
+                                  [class]="val.estado === 'OBSERVADO' ? 'bg-rose-100 text-rose-800 border border-rose-300' : 'bg-emerald-100 text-emerald-800 border border-emerald-300'">
+                              {{ val.estado }}
+                            </span>
+                            <span class="font-black text-gray-900 text-[11px]">
+                              {{ val.nivelRol === 'DIRECTOR_CARRERA' ? 'Director de Carrera' : (val.nivelRol === 'DIRECTOR_ACADEMICO' ? 'Director de Académica' : 'Vicerrectorado Institucional') }}
+                            </span>
+                            @if (val.usuarioNombre) {
+                              <span class="text-[10px] text-gray-600 font-semibold">· {{ val.usuarioNombre }}</span>
+                            }
+                          </div>
+                          @if (val.actualizadoEn) {
+                            <span class="text-[10px] text-gray-500">{{ val.actualizadoEn | date:'dd/MM/yyyy HH:mm' }}</span>
+                          }
+                        </div>
+
+                        @if (val.observacion) {
+                          <p class="text-gray-800 leading-relaxed">{{ val.observacion }}</p>
+                        }
+
+                        @if (val.adjuntoPdfNombre && val.adjuntoPdfUrl) {
+                          <div class="pt-1 flex items-center justify-between border-t border-gray-200/70">
+                            <span class="text-[10px] font-mono text-gray-600 flex items-center gap-1 truncate">
+                              <i class="pi pi-file-pdf text-rose-600"></i>
+                              {{ val.adjuntoPdfNombre }}
+                            </span>
+                            <button 
+                              type="button"
+                              (click)="abrirUrlPdf(val.adjuntoPdfUrl)"
+                              class="text-[10px] font-bold text-purple-700 hover:underline flex items-center gap-1 shrink-0 ml-2 cursor-pointer">
+                              <i class="pi pi-external-link text-[9px]"></i>
+                              Ver PDF
+                            </button>
+                          </div>
+                        }
+                      </div>
+                    }
+                  </div>
+                }
+
+                <!-- Lista de observaciones previas de terceros -->
                 @if (ficha.observacionesTerceros.length > 0) {
                   <div class="space-y-2">
                     @for (obs of ficha.observacionesTerceros; track obs.id) {
@@ -2471,7 +3477,7 @@ export interface DocenteEvaluacionRow {
                       </div>
                     }
                   </div>
-                } @else {
+                } @else if (!ficha.validacionesRoles || ficha.validacionesRoles.length === 0) {
                   <p class="text-gray-500 italic text-center py-2">
                     No existen observaciones de vicerrectores o terceros registradas en esta asignatura.
                   </p>
@@ -2510,7 +3516,7 @@ export interface DocenteEvaluacionRow {
               <!-- 4. BASE DE FIRMAS OFICIALES -->
               <div class="pt-6 border-t border-gray-200">
                 <h4 class="text-center font-black text-[10px] uppercase tracking-wider text-gray-500 mb-8">
-                  BASE OFICIAL DE FIRMAS Y CONFORMIDAD INSTITUCIONAL
+                  VALIDACIÓN OFICIAL Y CONFORMIDAD INSTITUCIONAL
                 </h4>
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-6 text-center text-xs">
                   <!-- Firma Docente -->
@@ -3172,6 +4178,444 @@ export interface DocenteEvaluacionRow {
       }
 
       <!-- =================================================================== -->
+      <!-- MODAL: OBSERVACIONES Y VALIDACIÓN MULTINIVEL                        -->
+      <!-- =================================================================== -->
+      @if (modalObservacionVisible() && itemObservacionSeleccionado(); as item) {
+        <div class="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-4 animate-in fade-in">
+          <div class="bg-card border border-border rounded-2xl shadow-2xl max-w-xl w-full flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
+            <!-- Modal Header -->
+            <div class="p-5 border-b border-border flex items-center justify-between">
+              <div>
+                <span class="text-[10px] font-black uppercase tracking-wider text-primary">Validación Oficial por Rol</span>
+                <h3 class="text-base font-black text-foreground">
+                  Validación: {{ rolObservacionSeleccionado().replace('_', ' ') }}
+                </h3>
+              </div>
+              <button 
+                type="button" 
+                (click)="cerrarModalObservacion()"
+                class="text-muted-foreground hover:text-foreground p-1.5 rounded-lg hover:bg-muted cursor-pointer transition-colors">
+                <i class="pi pi-times text-base"></i>
+              </button>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="p-5 space-y-4 text-xs">
+              @if (pendienteDeshabilitarProyeccion()) {
+                <div class="bg-amber-500/10 border border-amber-500/40 rounded-xl p-3 flex items-start gap-2.5 text-amber-900 dark:text-amber-200">
+                  <i class="pi pi-exclamation-triangle text-amber-600 text-sm mt-0.5 shrink-0"></i>
+                  <div class="leading-relaxed">
+                    <strong class="block font-black uppercase text-[10px] tracking-wider text-amber-700 dark:text-amber-300">Observación obligatoria para deshabilitar</strong>
+                    <span>Este grupo tiene docente asignado. Indicá el motivo para confirmar la deshabilitación; si cerrás o cancelás sin guardar, el grupo seguirá <strong>Habilitado</strong>.</span>
+                  </div>
+                </div>
+              }
+              <!-- Información de la Asignatura -->
+              <div class="bg-muted/40 border border-border rounded-xl p-3.5 space-y-1">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-extrabold uppercase text-muted-foreground">Materia / Grupo:</span>
+                  <span class="font-bold text-foreground">{{ item.materiaNombre }} ({{ item.materiaCodigo }}) - {{ item.grupoCodigo || 'Sin grupo' }}</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-extrabold uppercase text-muted-foreground">Docente:</span>
+                  <span class="font-bold text-foreground">{{ item.docenteNombre }} (CI: {{ item.docenteCi || 'S/N' }})</span>
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-extrabold uppercase text-muted-foreground">Sede / Carrera:</span>
+                  <span class="text-muted-foreground">{{ item.sedeCodigo }} · {{ item.carreraNombre || item.carreraCodigo }}</span>
+                </div>
+                @if (validacionRolActual()?.usuarioNombre) {
+                  <div class="flex items-center justify-between pt-1.5 mt-1.5 border-t border-border/60">
+                    <span class="text-[10px] font-extrabold uppercase text-muted-foreground">Registrado por:</span>
+                    <span class="font-bold text-primary">
+                      {{ validacionRolActual()?.usuarioNombre }}
+                      @if (validacionRolActual()?.actualizadoEn) {
+                        <span class="text-[10px] font-normal text-muted-foreground ml-1">
+                          ({{ validacionRolActual()?.actualizadoEn | date:'dd/MM/yyyy HH:mm' }})
+                        </span>
+                      }
+                    </span>
+                  </div>
+                }
+              </div>
+
+              <!-- Switch / Toggle de Validación -->
+              <div>
+                <label class="block text-[11px] font-black uppercase text-foreground mb-2">
+                  Estado de la Validación *
+                </label>
+                <div class="grid grid-cols-2 gap-3">
+                  <button 
+                    type="button" 
+                    (click)="estadoObservacionForm.set('VALIDADO')"
+                    [class]="estadoObservacionForm() === 'VALIDADO' 
+                      ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300 font-black shadow-xs' 
+                      : 'bg-card border-border text-muted-foreground hover:bg-muted'"
+                    class="p-3 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1">
+                    <i class="pi pi-check-circle text-lg text-emerald-600"></i>
+                    <span class="text-xs font-bold">VALIDADO (Sin Obs.)</span>
+                  </button>
+
+                  <button 
+                    type="button" 
+                    (click)="estadoObservacionForm.set('OBSERVADO')"
+                    [class]="estadoObservacionForm() === 'OBSERVADO' 
+                      ? 'bg-rose-500/15 border-rose-500 text-rose-700 dark:text-rose-300 font-black shadow-xs' 
+                      : 'bg-card border-border text-muted-foreground hover:bg-muted'"
+                    class="p-3 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1">
+                    <i class="pi pi-exclamation-triangle text-lg text-rose-600"></i>
+                    <span class="text-xs font-bold">OBSERVADO</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Textarea de Observaciones (Visible cuando OBSERVADO o si ya tiene texto) -->
+              @if (estadoObservacionForm() === 'OBSERVADO' || textoObservacionForm().trim().length > 0) {
+                <div>
+                  <label class="block text-[11px] font-black uppercase text-foreground mb-1">
+                    Detalle de la Observación {{ estadoObservacionForm() === 'OBSERVADO' ? '*' : '(Opcional)' }}
+                  </label>
+                  <textarea 
+                    [ngModel]="textoObservacionForm()"
+                    (ngModelChange)="textoObservacionForm.set($event)"
+                    rows="3" 
+                    placeholder="Detalla de forma obligatoria el motivo de la observación, aspectos académicos o requerimientos para el docente..."
+                    class="w-full bg-card border border-border rounded-xl p-3 text-xs text-foreground outline-none focus:border-primary placeholder:text-muted-foreground"></textarea>
+                  <span class="text-[10px] text-muted-foreground block mt-0.5">
+                    Mínimo 5 caracteres para observaciones oficiales.
+                  </span>
+                </div>
+              }
+
+              <!-- Documento PDF de Respaldo -->
+              <div>
+                <label class="block text-[11px] font-black uppercase text-foreground mb-1">
+                  Documento de Respaldo PDF (Opcional)
+                </label>
+                <div class="flex items-center gap-2">
+                  <input 
+                    type="file" 
+                    accept="application/pdf"
+                    (change)="onArchivoPdfChange($event)"
+                    class="block w-full text-xs text-muted-foreground file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer" />
+                </div>
+                @if (nombreArchivoPdf()) {
+                  <div class="mt-1.5 flex items-center justify-between p-2 rounded-lg bg-muted/60 border border-border text-[11px]">
+                    <span class="flex items-center gap-1.5 truncate">
+                      <i class="pi pi-file-pdf text-rose-600"></i>
+                      <span class="font-mono">{{ nombreArchivoPdf() }}</span>
+                    </span>
+                    <button 
+                      type="button" 
+                      (click)="verAdjuntoValidacionActual()"
+                      class="text-primary hover:underline font-bold shrink-0 ml-2 cursor-pointer">
+                      Ver PDF
+                    </button>
+                  </div>
+                }
+              </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="p-4 border-t border-border bg-muted/30 flex items-center justify-end gap-2">
+              <button 
+                type="button" 
+                (click)="cerrarModalObservacion()"
+                [disabled]="guardandoObservacionRol()"
+                class="px-4 py-2 rounded-xl bg-card border border-border hover:bg-muted font-bold text-xs text-foreground cursor-pointer transition-colors">
+                Cancelar
+              </button>
+              <button 
+                type="button" 
+                (click)="guardarObservacionRol()"
+                [disabled]="guardandoObservacionRol() || (estadoObservacionForm() === 'OBSERVADO' && textoObservacionForm().trim().length < 5)"
+                class="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xs cursor-pointer transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50">
+                @if (guardandoObservacionRol()) {
+                  <i class="pi pi-spin pi-spinner text-xs"></i>
+                  <span>Guardando...</span>
+                } @else {
+                  <i class="pi pi-check text-xs"></i>
+                  <span>Guardar Validación</span>
+                }
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- =================================================================== -->
+      <!-- MODAL: ASIGNACIÓN DE ACEFALÍA / CREACIÓN DE GRUPO / REASIGNAR       -->
+      <!-- =================================================================== -->
+      @if (modalAcefaliaVisible() && itemAcefaliaSeleccionado(); as item) {
+        <div class="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-4 animate-in fade-in">
+          <div class="bg-card border border-border rounded-2xl shadow-2xl max-w-lg w-full flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
+            <!-- Modal Header -->
+            <div class="p-5 border-b border-border flex items-center justify-between">
+              <div>
+                <span class="text-[10px] font-black uppercase tracking-wider text-primary">Dirección de Carrera</span>
+                <h3 class="text-base font-black text-foreground">
+                  {{ modalModoAccion() === 'NUEVO_GRUPO' ? 'Crear Nuevo Grupo y Asignar Docente' : (modalModoAccion() === 'REASIGNAR' ? 'Reasignar Materia al Docente (Proyección)' : 'Asignar Docente a Materia Acéfala') }}
+                </h3>
+              </div>
+              <button 
+                type="button" 
+                (click)="cerrarModalAcefalia()"
+                class="text-muted-foreground hover:text-foreground p-1.5 rounded-lg hover:bg-muted cursor-pointer transition-colors">
+                <i class="pi pi-times text-base"></i>
+              </button>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="p-5 space-y-4 text-xs">
+              @if (modalModoAccion() === 'REASIGNAR') {
+                <!-- Resumen del Docente y Materia Origen -->
+                <div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3.5 space-y-1.5">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[10px] font-extrabold uppercase text-muted-foreground">Docente:</span>
+                    <strong class="text-foreground text-right">{{ item.docenteNombre }} (CI: {{ item.docenteCi }})</strong>
+                  </div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[10px] font-extrabold uppercase text-muted-foreground">Materia Origen (se cierra):</span>
+                    <span class="font-bold text-amber-800 dark:text-amber-300 text-right">{{ item.materiaNombre }} ({{ item.materiaCodigo }} · {{ item.grupoCodigo }})</span>
+                  </div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-[10px] font-extrabold uppercase text-muted-foreground">Evaluación que conserva:</span>
+                    <span class="font-mono font-black text-primary">
+                      {{ item.notaFinal100 !== null && item.notaFinal100 !== undefined ? (item.notaFinal100 | number:'1.1-1') + ' pts' : 'Sin nota' }} · {{ item.estadoFinal || item.estadoDefinitivo }}
+                    </span>
+                  </div>
+                </div>
+
+                <!-- Selector de Materia Destino con Buscador -->
+                <div class="space-y-2">
+                  <label class="block text-[11px] font-black uppercase text-foreground">
+                    Nueva Materia Destino (Habilitada en Proyección) *
+                  </label>
+                  <div class="relative">
+                    <i class="pi pi-search absolute left-3 top-2.5 text-muted-foreground text-xs"></i>
+                    <input
+                      type="text"
+                      [ngModel]="busquedaMateriaDestino()"
+                      (ngModelChange)="busquedaMateriaDestino.set($event)"
+                      placeholder="Buscar por código, nombre de materia o semestre..."
+                      class="w-full bg-muted/70 border border-border rounded-xl pl-8 pr-8 py-2 text-xs text-foreground outline-none focus:border-primary" />
+                    @if (busquedaMateriaDestino()) {
+                      <button
+                        type="button"
+                        (click)="busquedaMateriaDestino.set('')"
+                        class="absolute right-2.5 top-2 text-muted-foreground hover:text-foreground cursor-pointer">
+                        <i class="pi pi-times text-xs"></i>
+                      </button>
+                    }
+                  </div>
+                  <div class="max-h-44 overflow-y-auto border border-border rounded-xl divide-y divide-border bg-card">
+                    @if (materiasDestinoFiltradas().length === 0) {
+                      <div class="p-3 text-center text-[11px] text-muted-foreground">
+                        No se encontraron materias que coincidan con "{{ busquedaMateriaDestino() }}".
+                      </div>
+                    } @else {
+                      @for (matOpt of materiasDestinoFiltradas(); track matOpt.materiaCodigo) {
+                        <button
+                          type="button"
+                          (click)="onSeleccionarMateriaDestino(matOpt.materiaCodigo)"
+                          [class]="formDestinoMateriaCodigo() === matOpt.materiaCodigo
+                            ? 'bg-primary/10 border-l-4 border-l-primary text-foreground'
+                            : 'hover:bg-muted/60 text-foreground'"
+                          class="w-full px-3 py-2 text-left flex items-center justify-between gap-2 transition-colors cursor-pointer">
+                          <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                              <span class="px-1.5 py-0.2 rounded bg-primary/10 text-primary font-mono text-[10px] font-black">
+                                {{ matOpt.materiaCodigo }}
+                              </span>
+                              @if (matOpt.acefala) {
+                                <span class="px-1.5 py-0.2 rounded bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 border border-amber-300 text-[9px] font-black">
+                                  ★ ACÉFALA
+                                </span>
+                              }
+                              @if (matOpt.semestre) {
+                                <span class="text-[10px] font-bold text-muted-foreground">Sem. {{ matOpt.semestre }}</span>
+                              }
+                            </div>
+                            <div class="text-xs font-bold truncate mt-0.5">{{ matOpt.materiaNombre }}</div>
+                          </div>
+                          @if (formDestinoMateriaCodigo() === matOpt.materiaCodigo) {
+                            <i class="pi pi-check-circle text-primary text-sm shrink-0"></i>
+                          }
+                        </button>
+                      }
+                    }
+                  </div>
+                </div>
+              } @else {
+                <div class="bg-muted/40 border border-border rounded-xl p-3.5 space-y-1">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-extrabold uppercase text-muted-foreground">Materia:</span>
+                    <strong class="text-foreground">{{ item.materiaNombre }} ({{ item.materiaCodigo }})</strong>
+                  </div>
+                  <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-extrabold uppercase text-muted-foreground">Sede / Carrera:</span>
+                    <span class="text-muted-foreground">{{ item.sedeCodigo }} · {{ item.carreraNombre || item.carreraCodigo }}</span>
+                  </div>
+                </div>
+              }
+
+              <!-- Configuración de Grupo -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block text-[11px] font-black uppercase text-foreground mb-1">
+                    Tipo de Grupo *
+                  </label>
+                  <select 
+                    [ngModel]="formTipoGrupo()"
+                    (ngModelChange)="onCambiarTipoGrupo($event)"
+                    class="w-full bg-card border border-border rounded-xl px-3 py-2 text-xs font-bold text-foreground outline-none focus:border-primary">
+                    <option value="TA">TA - Teórico Aula</option>
+                    <option value="PA">PA - Práctico Aula</option>
+                    <option value="PS">PS - Práctico Simulación</option>
+                    <option value="PC">PC - Práctico Clínico</option>
+                    <option value="PL">PL - Práctico Laboratorio</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label class="block text-[11px] font-black uppercase text-foreground mb-1">
+                    Código de Grupo *
+                  </label>
+                  <input 
+                    type="text" 
+                    [ngModel]="formCodigoGrupo()"
+                    (ngModelChange)="onCodigoGrupoInput($event)"
+                    (blur)="normalizarCodigoGrupo()"
+                    [placeholder]="'Ej. ' + formTipoGrupo() + '-01, ' + formTipoGrupo() + '-02...'"
+                    [class]="(!codigoGrupoValido() || !!grupoDuplicadoInfo()) ? 'border-rose-500 focus:border-rose-500' : 'border-border focus:border-primary'"
+                    class="w-full bg-card border rounded-xl px-3 py-2 text-xs font-mono font-bold uppercase text-foreground outline-none" />
+                  @if (!codigoGrupoValido()) {
+                    <span class="text-[10px] font-bold text-rose-600 block mt-1 flex items-center gap-1">
+                      <i class="pi pi-exclamation-circle text-[10px]"></i>
+                      Formato requerido: {{ formTipoGrupo() }}-01, {{ formTipoGrupo() }}-02...
+                    </span>
+                  } @else if (grupoDuplicadoInfo()) {
+                    <span class="text-[10px] font-bold text-rose-600 block mt-1 flex items-start gap-1">
+                      <i class="pi pi-exclamation-triangle text-[10px] mt-0.5 shrink-0"></i>
+                      <span>El grupo <strong>{{ formCodigoGrupo() }}</strong> ya existe en esta materia (Docente: {{ grupoDuplicadoInfo()?.docenteNombre }}). Elegí otro código.</span>
+                    </span>
+                  } @else {
+                    <span class="text-[10px] text-emerald-600 font-semibold block mt-1">
+                      Nomenclatura válida ({{ formTipoGrupo() }}-0X)
+                    </span>
+                  }
+                </div>
+              </div>
+
+              @if (modalModoAccion() === 'NUEVO_GRUPO') {
+                <label class="flex items-center gap-2.5 p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 cursor-pointer select-none">
+                  <input 
+                    type="checkbox" 
+                    [ngModel]="formCrearSinDocente()"
+                    (ngModelChange)="formCrearSinDocente.set($event)"
+                    class="w-4 h-4 rounded border-border text-primary focus:ring-primary cursor-pointer" />
+                  <div>
+                    <span class="font-black text-foreground block text-xs">Crear como Grupo Acéfalo (sin docente asignado)</span>
+                    <span class="text-[10px] text-muted-foreground block">
+                      Útil para proyectar nuevos paralelos teóricos o prácticos que aún requieren asignación de docente.
+                    </span>
+                  </div>
+                </label>
+              }
+
+              @if (modalModoAccion() !== 'REASIGNAR' && !formCrearSinDocente()) {
+                <!-- Búsqueda / Autocompletado de Docente -->
+                <div class="space-y-1.5">
+                  <label class="block text-[11px] font-black uppercase text-foreground flex items-center justify-between">
+                    <span>Buscar Docente en Sistema</span>
+                    <span class="text-[9px] font-normal text-muted-foreground">Por Cédula o Nombre</span>
+                  </label>
+                  <div class="relative">
+                    <i class="pi pi-search absolute left-3 top-2.5 text-muted-foreground text-xs"></i>
+                    <input 
+                      type="text" 
+                      [ngModel]="busquedaDocenteModal()"
+                      (input)="onBuscarDocenteModal($any($event.target).value)"
+                      placeholder="Escribí C.I. (ej. 6522053) o Nombre (ej. Ariel)..."
+                      class="w-full pl-8 pr-8 py-2 bg-muted/60 border border-border rounded-xl text-xs font-bold text-foreground outline-none focus:border-primary" />
+                    @if (cargandoDocentesSugeridos()) {
+                      <i class="pi pi-spin pi-spinner absolute right-3 top-2.5 text-primary text-xs"></i>
+                    }
+                  </div>
+
+                  <!-- Lista de Sugerencias desplegable -->
+                  @if (docentesSugeridos().length > 0) {
+                    <div class="max-h-40 overflow-y-auto bg-card border border-border rounded-xl shadow-lg divide-y divide-border mt-1">
+                      @for (doc of docentesSugeridos(); track doc.ci) {
+                        <button 
+                          type="button"
+                          (click)="seleccionarDocenteSugerido(doc)"
+                          class="w-full text-left px-3 py-2 hover:bg-primary/10 flex items-center justify-between text-xs cursor-pointer transition-colors">
+                          <span class="font-bold text-foreground">{{ doc.nombreCompleto }}</span>
+                          <span class="font-mono text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded">CI: {{ doc.ci }}</span>
+                        </button>
+                      }
+                    </div>
+                  }
+                </div>
+
+                <!-- Docente C.I. y Nombre -->
+                <div class="space-y-3 pt-2 border-t border-border/60">
+                  <div>
+                    <label class="block text-[11px] font-black uppercase text-foreground mb-1">
+                      Cédula de Identidad (C.I.) del Docente *
+                    </label>
+                    <input 
+                      type="text" 
+                      [ngModel]="formDocenteCi()"
+                      (ngModelChange)="onCiInput($event)"
+                      placeholder="Ej. 4839201"
+                      class="w-full bg-card border border-border rounded-xl px-3 py-2 text-xs font-mono font-bold text-foreground outline-none focus:border-primary" />
+                  </div>
+
+                  <div>
+                    <label class="block text-[11px] font-black uppercase text-foreground mb-1">
+                      Nombre Completo del Docente *
+                    </label>
+                    <input 
+                      type="text" 
+                      [ngModel]="formDocenteNombre()"
+                      (ngModelChange)="formDocenteNombre.set($event)"
+                      placeholder="Ej. DR. CARLOS MENDOZA FLORES"
+                      class="w-full bg-card border border-border rounded-xl px-3 py-2 text-xs font-bold text-foreground outline-none focus:border-primary uppercase" />
+                  </div>
+                </div>
+              }
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="p-4 border-t border-border bg-muted/30 flex items-center justify-end gap-2">
+              <button 
+                type="button" 
+                (click)="cerrarModalAcefalia()"
+                [disabled]="guardandoAsignacionAcefalia()"
+                class="px-4 py-2 rounded-xl bg-card border border-border hover:bg-muted font-bold text-xs text-foreground cursor-pointer transition-colors">
+                Cancelar
+              </button>
+              <button 
+                type="button" 
+                (click)="guardarAsignacionAcefalia()"
+                [disabled]="guardandoAsignacionAcefalia() || (!formCrearSinDocente() && (!formDocenteCi().trim() || !formDocenteNombre().trim())) || !codigoGrupoValido() || !!grupoDuplicadoInfo() || (modalModoAccion() === 'REASIGNAR' && !formDestinoMateriaCodigo())"
+                class="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xs cursor-pointer transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50">
+                @if (guardandoAsignacionAcefalia()) {
+                  <i class="pi pi-spin pi-spinner text-xs"></i>
+                  <span>Guardando...</span>
+                } @else {
+                  <i class="pi pi-check text-xs"></i>
+                  <span>{{ formCrearSinDocente() ? 'Crear Grupo Acéfalo' : 'Confirmar Asignación' }}</span>
+                }
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- =================================================================== -->
       <!-- MODAL: CONFIRMACIÓN DE CIERRE / REAPERTURA DE PERÍODO                -->
       <!-- =================================================================== -->
       @if (modalCierrePeriodo()) {
@@ -3231,6 +4675,166 @@ export interface DocenteEvaluacionRow {
         </div>
       }
 
+      <!-- =================================================================== -->
+      <!-- MODAL: CONFIRMAR VALIDACIÓN MASIVA DE CARRERA                       -->
+      <!-- =================================================================== -->
+      @if (modalValidarCarreraVisible() && rolValidarCarreraPendiente(); as rolPendiente) {
+        <div class="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-4 animate-in fade-in">
+          <div class="bg-card border border-border rounded-2xl shadow-2xl max-w-md w-full flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
+            <!-- Modal Header -->
+            <div class="p-5 border-b border-border flex items-center justify-between">
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+                  <i class="pi pi-check-square text-emerald-600 text-base"></i>
+                </div>
+                <div>
+                  <span class="text-[10px] font-black uppercase tracking-wider text-emerald-600">Confirmar Validación Masiva</span>
+                  <h3 class="text-sm font-black text-foreground">Validar Toda la Carrera</h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                (click)="cerrarModalValidarCarrera()"
+                [disabled]="validandoCarrera()"
+                class="text-muted-foreground hover:text-foreground p-1.5 rounded-lg hover:bg-muted cursor-pointer transition-colors">
+                <i class="pi pi-times text-base"></i>
+              </button>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="p-5 space-y-3 text-xs">
+              <p class="text-muted-foreground leading-relaxed">
+                ¿Confirmás marcar como <strong class="text-emerald-600">VALIDADO</strong> todas las asignaturas pendientes de esta carrera? Las materias que ya estén marcadas como <strong>OBSERVADO</strong> se mantendrán intactas.
+              </p>
+
+              <div class="bg-muted/40 border border-border rounded-xl p-3.5 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[10px] font-extrabold uppercase text-muted-foreground">Carrera:</span>
+                  <strong class="text-foreground text-right">{{ carreraValidarNombre() }}</strong>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[10px] font-extrabold uppercase text-muted-foreground">Nivel / Rol:</span>
+                  <span class="font-bold text-primary">
+                    {{ rolPendiente === 'DIRECTOR_CARRERA' ? 'Director de Carrera' : (rolPendiente === 'DIRECTOR_ACADEMICO' ? 'Dirección Académica' : 'Vicerrectorado Institucional') }}
+                  </span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[10px] font-extrabold uppercase text-muted-foreground">Pendientes a validar:</span>
+                  <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-black">
+                    {{ cantidadValidarCarreraPendiente() }} {{ cantidadValidarCarreraPendiente() === 1 ? 'asignatura' : 'asignaturas' }}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="p-4 border-t border-border bg-muted/30 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                (click)="cerrarModalValidarCarrera()"
+                [disabled]="validandoCarrera()"
+                class="px-4 py-2 rounded-xl border border-border bg-card hover:bg-muted text-foreground font-bold text-xs cursor-pointer transition-colors">
+                Cancelar
+              </button>
+              <button
+                type="button"
+                (click)="ejecutarValidarTodaLaCarrera()"
+                [disabled]="validandoCarrera()"
+                class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50">
+                @if (validandoCarrera()) {
+                  <i class="pi pi-spin pi-spinner text-xs"></i>
+                  <span>Validando...</span>
+                } @else {
+                  <i class="pi pi-check text-xs"></i>
+                  <span>Confirmar Validación</span>
+                }
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- =================================================================== -->
+      <!-- MODAL: CONFIRMAR ELIMINACIÓN DE GRUPO / REVERSIÓN DE REASIGNACIÓN   -->
+      <!-- =================================================================== -->
+      @if (modalEliminarAsignacionVisible() && itemEliminarAsignacion(); as item) {
+        <div class="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-4 animate-in fade-in">
+          <div class="bg-card border border-border rounded-2xl shadow-2xl max-w-md w-full flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
+            <!-- Modal Header -->
+            <div class="p-5 border-b border-border flex items-center justify-between">
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0">
+                  <i class="pi pi-exclamation-triangle text-rose-600 text-base"></i>
+                </div>
+                <div>
+                  <span class="text-[10px] font-black uppercase tracking-wider text-rose-600">Confirmar Acción</span>
+                  <h3 class="text-sm font-black text-foreground">
+                    {{ item.estadoDefinitivo === 'REASIGNADO' ? 'Revertir Reasignación de Grupo' : 'Eliminar Grupo Asignado' }}
+                  </h3>
+                </div>
+              </div>
+              <button 
+                type="button" 
+                (click)="cerrarModalEliminarAsignacion()"
+                [disabled]="eliminandoAsignacion()"
+                class="text-muted-foreground hover:text-foreground p-1.5 rounded-lg hover:bg-muted cursor-pointer transition-colors">
+                <i class="pi pi-times text-base"></i>
+              </button>
+            </div>
+
+            <!-- Modal Body -->
+            <div class="p-5 space-y-3 text-xs">
+              <p class="text-muted-foreground leading-relaxed">
+                @if (item.estadoDefinitivo === 'REASIGNADO') {
+                  ¿Seguro que deseas quitar la reasignación de este grupo? La asignatura volverá automáticamente al docente evaluado original con sus calificaciones previas.
+                } @else {
+                  ¿Seguro que deseas eliminar este grupo creado manualmente por Dirección de Carrera? Esta acción quitará la asignación de la lista actual.
+                }
+              </p>
+
+              <div class="bg-muted/40 border border-border rounded-xl p-3.5 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[10px] font-extrabold uppercase text-muted-foreground">Asignatura:</span>
+                  <strong class="text-foreground text-right">{{ item.materiaNombre }} ({{ item.materiaCodigo }})</strong>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[10px] font-extrabold uppercase text-muted-foreground">Grupo:</span>
+                  <span class="font-mono font-bold text-primary">{{ item.grupoCodigo }}</span>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[10px] font-extrabold uppercase text-muted-foreground">Docente actual:</span>
+                  <span class="font-bold text-foreground text-right">{{ item.docenteNombre }}</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="p-4 border-t border-border bg-muted/30 flex items-center justify-end gap-2">
+              <button 
+                type="button" 
+                (click)="cerrarModalEliminarAsignacion()"
+                [disabled]="eliminandoAsignacion()"
+                class="px-4 py-2 rounded-xl bg-card border border-border hover:bg-muted font-bold text-xs text-foreground cursor-pointer transition-colors">
+                Cancelar
+              </button>
+              <button 
+                type="button" 
+                (click)="ejecutarEliminarAsignacionDirector()"
+                [disabled]="eliminandoAsignacion()"
+                class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-black text-xs cursor-pointer transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50">
+                @if (eliminandoAsignacion()) {
+                  <i class="pi pi-spin pi-spinner text-xs"></i>
+                  <span>Procesando...</span>
+                } @else {
+                  <i class="pi pi-trash text-xs"></i>
+                  <span>{{ item.estadoDefinitivo === 'REASIGNADO' ? 'Sí, Revertir' : 'Sí, Quitar Grupo' }}</span>
+                }
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
     </div>
   `
 })
@@ -3252,20 +4856,89 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
   public conmutandoPeriodo = signal<boolean>(false);
   public modalCierrePeriodo = signal<boolean>(false);
 
-  // Ratificaciones por Materia
+  // Ratificaciones por Materia & Gobernanza
   public ratificaciones = signal<DocenteRatificacionMateria[]>([]);
   public cargandoRatificaciones = signal<boolean>(false);
-  public filtroRatificacionEstado = signal<'TODOS' | 'RATIFICADO' | 'NO_RATIFICADO' | 'MODIFICADO'>('TODOS');
+  public filtroRatificacionEstado = signal<string>('TODOS');
+  public filtroObservaciones = signal<string>('TODOS');
+  public filtroSobrecarga = signal<boolean>(false);
+  public filtroCobertura = signal<'TODAS' | 'ASIGNADAS' | 'ACEFALAS'>('TODAS');
   public busquedaRatificacion = signal<string>('');
   public ratificacionParaModificar = signal<DocenteRatificacionMateria | null>(null);
   public nuevoEstadoRatificacion = signal<'RATIFICADO' | 'NO_RATIFICADO'>('RATIFICADO');
   public motivoModificacionRatificacion = '';
   public guardandoRatificacion = signal<boolean>(false);
 
+  // Gobernanza de ventanas de validación
+  public ventanasValidacion = signal<ConfiguracionVentanasValidacion | null>(null);
+  public guardandoVentanas = signal<boolean>(false);
+
+  // Modal Observación Multinivel
+  public modalObservacionVisible = signal<boolean>(false);
+  public pendienteDeshabilitarProyeccion = signal<DocenteRatificacionMateria | null>(null);
+  public itemObservacionSeleccionado = signal<DocenteRatificacionMateria | null>(null);
+  public rolObservacionSeleccionado = signal<'DIRECTOR_CARRERA' | 'DIRECTOR_ACADEMICO' | 'VICERRECTOR_INSTITUCIONAL'>('DIRECTOR_CARRERA');
+  public validacionRolActual = signal<ValidacionRol | null>(null);
+  public estadoObservacionForm = signal<'VALIDADO' | 'OBSERVADO'>('OBSERVADO');
+  public textoObservacionForm = signal<string>('');
+  public archivoPdfSeleccionado: File | null = null;
+  public nombreArchivoPdf = signal<string>('');
+  public urlArchivoPdf = signal<string>('');
+  public guardandoObservacionRol = signal<boolean>(false);
+  public validandoCarrera = signal<boolean>(false);
+
+  // Vista Plan Curricular & Tabla Configurable en Ratificaciones
+  public modoVistaRatificaciones = signal<'tabla' | 'curricular'>('tabla');
+  public filtroPlanCurricularRat = signal<string>('TODOS');
+  public filtroTipoMateriaRat = signal<string>('TODOS');
+  public mostrarConfigColumnas = signal<boolean>(false);
+  public columnasRatificacion = signal<Record<string, boolean>>({
+    docente: true,
+    sedeCarrera: true,
+    planCurricular: true,
+    asignatura: true,
+    tipoMateria: true,
+    notaDirector: true,
+    notaEstudiantes: true,
+    notaFinal: true,
+    estado: true,
+    observaciones: true,
+    acciones: true
+  });
+
+  // Modal Asignar Acefalía / Crear Grupo / Reasignar
+  public modalAcefaliaVisible = signal<boolean>(false);
+  public itemAcefaliaSeleccionado = signal<DocenteRatificacionMateria | null>(null);
+  public modalModoAccion = signal<'ACEFALIA' | 'NUEVO_GRUPO' | 'REASIGNAR'>('ACEFALIA');
+  public formTipoGrupo = signal<string>('TA');
+  public formCodigoGrupo = signal<string>('TA-01');
+  public formDestinoMateriaCodigo = signal<string>('');
+  public busquedaMateriaDestino = signal<string>('');
+  public formEsGrupoNuevo = signal<boolean>(false);
+  public formCrearSinDocente = signal<boolean>(false);
+  public formDocenteCi = signal<string>('');
+  public formDocenteNombre = signal<string>('');
+  public guardandoAsignacionAcefalia = signal<boolean>(false);
+  public busquedaDocenteModal = signal<string>('');
+  public docentesSugeridos = signal<DocenteBusqueda[]>([]);
+  public cargandoDocentesSugeridos = signal<boolean>(false);
+  private _buscarDocentesDebounce: any = null;
+
   // Cumplimiento Institucional
   public cumplimientos = signal<CumplimientoEvaluacion[]>([]);
   public cargandoCumplimientos = signal<boolean>(false);
   public busquedaCumplimiento = signal<string>('');
+
+  // Modal Confirmación Validar Toda la Carrera
+  public modalValidarCarreraVisible = signal<boolean>(false);
+  public rolValidarCarreraPendiente = signal<'DIRECTOR_CARRERA' | 'DIRECTOR_ACADEMICO' | 'VICERRECTOR_INSTITUCIONAL' | null>(null);
+  public cantidadValidarCarreraPendiente = signal<number>(0);
+  public carreraValidarNombre = signal<string>('');
+
+  // Modal Confirmación Eliminar Grupo / Revertir Reasignación
+  public modalEliminarAsignacionVisible = signal<boolean>(false);
+  public itemEliminarAsignacion = signal<DocenteRatificacionMateria | null>(null);
+  public eliminandoAsignacion = signal<boolean>(false);
 
   // Habilitación por Semestres (Ventanas de 90 min)
   public semestresEstado = signal<SemestreHabilitacionEstado[]>([]);
@@ -3359,14 +5032,98 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
     return this.auth.usuario()?.rol === 'TALENTO_HUMANO';
   });
 
+  public esAdminOVicerrector = computed(() => {
+    const rol = this.auth.usuario()?.rol;
+    return rol === 'ADMINISTRADOR_SISTEMA' || rol === 'VICERRECTOR';
+  });
+
+  public esDirectorCarrera = computed(() => {
+    return this.auth.usuario()?.rol === 'DIRECTOR_CARRERA';
+  });
+
   public puedeModificarRatificacion = computed(() => {
     const u = this.auth.usuario();
     if (!u) return false;
     return u.rol === 'TALENTO_HUMANO' || u.rol === 'ADMINISTRADOR_SISTEMA' || !!u.puedeModificarRatificacionDocente;
   });
 
+  public puedeEditarValidacion(nivel: 'DIRECTOR_CARRERA' | 'DIRECTOR_ACADEMICO' | 'VICERRECTOR_INSTITUCIONAL'): boolean {
+    const u = this.auth.usuario();
+    if (!u) return false;
+    const rol = u.rol;
+    const ventanas = this.ventanasValidacion();
+
+    if (nivel === 'DIRECTOR_CARRERA') {
+      if (rol === 'ADMINISTRADOR_SISTEMA') return true;
+      if (rol === 'DIRECTOR_CARRERA') {
+        return ventanas ? ventanas.validacionDirectorCarreraHabilitada !== false : true;
+      }
+      return false;
+    }
+
+    if (nivel === 'DIRECTOR_ACADEMICO') {
+      if (rol === 'ADMINISTRADOR_SISTEMA') return true;
+      if (rol === 'VICERRECTOR' || (rol as string) === 'DIRECTOR_ACADEMICO') {
+        return ventanas ? ventanas.validacionDirectorAcademicoHabilitada !== false : true;
+      }
+      return false;
+    }
+
+    if (nivel === 'VICERRECTOR_INSTITUCIONAL') {
+      return rol === 'ADMINISTRADOR_SISTEMA' || rol === 'VICERRECTOR';
+    }
+
+    return false;
+  }
+
+  public ordenRatificaciones = signal<{ columna: 'docente' | 'sedeCarrera' | 'asignatura' | 'notaDirector' | 'notaEstudiantes' | 'notaFinal' | 'estado' | 'observaciones'; dir: 'asc' | 'desc' }[]>([]);
+
+  public alternarOrdenColumna(columna: 'docente' | 'sedeCarrera' | 'asignatura' | 'notaDirector' | 'notaEstudiantes' | 'notaFinal' | 'estado' | 'observaciones'): void {
+    this.ordenRatificaciones.update(actual => {
+      const idx = actual.findIndex(item => item.columna === columna);
+      if (idx === -1) {
+        return [...actual, { columna, dir: 'asc' }];
+      }
+      const existente = actual[idx];
+      if (existente.dir === 'asc') {
+        const copia = [...actual];
+        copia[idx] = { columna, dir: 'desc' };
+        return copia;
+      }
+      // Si ya estaba en desc, se quita de la lista de prioridades
+      return actual.filter(item => item.columna !== columna);
+    });
+  }
+
+  public limpiarOrdenRatificaciones(): void {
+    this.ordenRatificaciones.set([]);
+  }
+
+  public obtenerInfoOrden(columna: 'docente' | 'sedeCarrera' | 'asignatura' | 'notaDirector' | 'notaEstudiantes' | 'notaFinal' | 'estado' | 'observaciones'): { prioridad: number; dir: 'asc' | 'desc' } | null {
+    const lista = this.ordenRatificaciones();
+    const idx = lista.findIndex(item => item.columna === columna);
+    if (idx === -1) return null;
+    return { prioridad: idx + 1, dir: lista[idx].dir };
+  }
+
+  public nombreColumnaOrden(col: string): string {
+    const mapa: Record<string, string> = {
+      docente: 'Docente',
+      sedeCarrera: 'Sede/Carrera',
+      asignatura: 'Asignatura',
+      notaDirector: 'Nota Dir.',
+      notaEstudiantes: 'Nota Est.',
+      notaFinal: 'Nota Final',
+      estado: 'Estado',
+      observaciones: 'Observaciones'
+    };
+    return mapa[col] || col;
+  }
+
   public ratificacionesFiltradas = computed(() => {
     let lista = this.ratificaciones();
+
+    // 1. Filtro Estado Ratificación
     const estado = this.filtroRatificacionEstado();
     if (estado === 'RATIFICADO') {
       lista = lista.filter(r => (r.estadoFinal || r.estadoDefinitivo) === 'RATIFICADO');
@@ -3375,6 +5132,53 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
     } else if (estado === 'MODIFICADO') {
       lista = lista.filter(r => Boolean(r.modificadoManualmente || r.esModificadoManualmente));
     }
+
+    // 2. Filtro Observaciones Multinivel
+    const obs = this.filtroObservaciones();
+    if (obs === 'SIN_OBSERVACIONES') {
+      lista = lista.filter(r =>
+        (!r.validacionDirectorCarrera || r.validacionDirectorCarrera.estado === 'VALIDADO') &&
+        (!r.validacionDirectorAcademico || r.validacionDirectorAcademico.estado === 'VALIDADO') &&
+        (!r.validacionVicerrectorado || r.validacionVicerrectorado.estado === 'VALIDADO')
+      );
+    } else if (obs === 'CON_OBSERVACIONES') {
+      lista = lista.filter(r =>
+        r.validacionDirectorCarrera?.estado === 'OBSERVADO' ||
+        r.validacionDirectorAcademico?.estado === 'OBSERVADO' ||
+        r.validacionVicerrectorado?.estado === 'OBSERVADO'
+      );
+    } else if (obs === 'OBSERVADO_DIRECTOR_CARRERA') {
+      lista = lista.filter(r => r.validacionDirectorCarrera?.estado === 'OBSERVADO');
+    } else if (obs === 'OBSERVADO_DIRECTOR_ACADEMICO') {
+      lista = lista.filter(r => r.validacionDirectorAcademico?.estado === 'OBSERVADO');
+    } else if (obs === 'OBSERVADO_VICERRECTORADO') {
+      lista = lista.filter(r => r.validacionVicerrectorado?.estado === 'OBSERVADO');
+    }
+
+    // 3. Filtro Sobrecarga (>2 materias)
+    if (this.filtroSobrecarga()) {
+      lista = lista.filter(r => Boolean(r.tieneSobrecarga));
+    }
+
+    // 4. Filtro Cobertura (Asignadas vs Acéfalas)
+    const cobertura = this.filtroCobertura();
+    if (cobertura === 'ASIGNADAS') {
+      lista = lista.filter(r => !r.acefala);
+    } else if (cobertura === 'ACEFALAS') {
+      lista = lista.filter(r => Boolean(r.acefala));
+    }
+
+    // 4.5 Filtro Plan Curricular y Tipo de Materia
+    const planFiltro = this.filtroPlanCurricularRat();
+    if (planFiltro && planFiltro !== 'TODOS') {
+      lista = lista.filter(r => (r.planCurricular || '').toUpperCase() === planFiltro.toUpperCase());
+    }
+    const tipoMatFiltro = this.filtroTipoMateriaRat();
+    if (tipoMatFiltro && tipoMatFiltro !== 'TODOS') {
+      lista = lista.filter(r => (r.tipoMateria || '').toUpperCase() === tipoMatFiltro.toUpperCase());
+    }
+
+    // 5. Búsqueda
     const q = this.busquedaRatificacion().trim().toLowerCase();
     if (q) {
       lista = lista.filter(r => 
@@ -3383,21 +5187,167 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
         (r.materiaNombre && r.materiaNombre.toLowerCase().includes(q)) ||
         (r.materiaCodigo && r.materiaCodigo.toLowerCase().includes(q)) ||
         (r.carreraNombre && r.carreraNombre.toLowerCase().includes(q)) ||
-        (r.sedeCodigo && r.sedeCodigo.toLowerCase().includes(q))
+        (r.sedeCodigo && r.sedeCodigo.toLowerCase().includes(q)) ||
+        (r.planCurricular && r.planCurricular.toLowerCase().includes(q))
       );
     }
+
+    // 6. Ordenamiento multi-columna con prioridades
+    const reglas = this.ordenRatificaciones();
+    if (reglas.length > 0) {
+      lista = [...lista].sort((a, b) => {
+        for (const regla of reglas) {
+          let cmp = 0;
+          const factor = regla.dir === 'asc' ? 1 : -1;
+
+          switch (regla.columna) {
+            case 'docente': {
+              const va = a.acefala ? 'ZZZZZ' : (a.docenteNombre || '');
+              const vb = b.acefala ? 'ZZZZZ' : (b.docenteNombre || '');
+              cmp = va.localeCompare(vb, 'es', { sensitivity: 'base' });
+              break;
+            }
+            case 'sedeCarrera': {
+              const va = `${a.sedeCodigo || ''} ${a.carreraNombre || a.carreraCodigo || ''}`;
+              const vb = `${b.sedeCodigo || ''} ${b.carreraNombre || b.carreraCodigo || ''}`;
+              cmp = va.localeCompare(vb, 'es', { sensitivity: 'base' });
+              break;
+            }
+            case 'asignatura': {
+              const va = `${a.materiaNombre || ''} ${a.grupoCodigo || ''}`;
+              const vb = `${b.materiaNombre || ''} ${b.grupoCodigo || ''}`;
+              cmp = va.localeCompare(vb, 'es', { sensitivity: 'base' });
+              break;
+            }
+            case 'notaDirector': {
+              const na = (!a.acefala && !a.esAsignacionDirector && a.notaDirector50 !== null && a.notaDirector50 !== undefined) ? Number(a.notaDirector50) : null;
+              const nb = (!b.acefala && !b.esAsignacionDirector && b.notaDirector50 !== null && b.notaDirector50 !== undefined) ? Number(b.notaDirector50) : null;
+              if (na === null && nb === null) cmp = 0;
+              else if (na === null) return 1;
+              else if (nb === null) return -1;
+              else cmp = na - nb;
+              break;
+            }
+            case 'notaEstudiantes': {
+              const na = (!a.acefala && !a.esAsignacionDirector && a.notaEstudiantes50 !== null && a.notaEstudiantes50 !== undefined) ? Number(a.notaEstudiantes50) : null;
+              const nb = (!b.acefala && !b.esAsignacionDirector && b.notaEstudiantes50 !== null && b.notaEstudiantes50 !== undefined) ? Number(b.notaEstudiantes50) : null;
+              if (na === null && nb === null) cmp = 0;
+              else if (na === null) return 1;
+              else if (nb === null) return -1;
+              else cmp = na - nb;
+              break;
+            }
+            case 'notaFinal': {
+              const na = (!a.acefala && !a.esAsignacionDirector && a.notaFinal100 !== null && a.notaFinal100 !== undefined) ? Number(a.notaFinal100) : null;
+              const nb = (!b.acefala && !b.esAsignacionDirector && b.notaFinal100 !== null && b.notaFinal100 !== undefined) ? Number(b.notaFinal100) : null;
+              if (na === null && nb === null) cmp = 0;
+              else if (na === null) return 1;
+              else if (nb === null) return -1;
+              else cmp = na - nb;
+              break;
+            }
+            case 'estado': {
+              const ea = a.acefala ? 'PENDIENTE ASIGNACIÓN' : (a.estadoDefinitivo || a.estadoFinal || '');
+              const eb = b.acefala ? 'PENDIENTE ASIGNACIÓN' : (b.estadoDefinitivo || b.estadoFinal || '');
+              cmp = ea.localeCompare(eb, 'es', { sensitivity: 'base' });
+              break;
+            }
+            case 'observaciones': {
+              const scoreObs = (item: DocenteRatificacionMateria): number => {
+                let s = 0;
+                if (item.validacionDirectorCarrera?.estado === 'OBSERVADO') s += 100;
+                if (item.validacionDirectorAcademico?.estado === 'OBSERVADO') s += 100;
+                if (item.validacionVicerrectorado?.estado === 'OBSERVADO') s += 100;
+                if (item.validacionDirectorCarrera?.estado === 'VALIDADO') s += 1;
+                if (item.validacionDirectorAcademico?.estado === 'VALIDADO') s += 1;
+                if (item.validacionVicerrectorado?.estado === 'VALIDADO') s += 1;
+                return s;
+              };
+              cmp = scoreObs(a) - scoreObs(b);
+              break;
+            }
+          }
+
+          if (cmp !== 0) {
+            return cmp * factor;
+          }
+        }
+        return 0;
+      });
+    }
+
     return lista;
   });
+
+  public planesCurricularesRatificacion = computed<string[]>(() => {
+    const planes = new Set<string>();
+    for (const r of this.ratificaciones()) {
+      if (r.planCurricular && r.planCurricular.trim()) {
+        planes.add(r.planCurricular.trim());
+      }
+    }
+    return Array.from(planes).sort((a, b) => a.localeCompare(b, 'es'));
+  });
+
+  public ratificacionesPorSemestre = computed<{ semestre: number; label: string; items: DocenteRatificacionMateria[]; acefalasCount: number }[]>(() => {
+    const mapa = new Map<number, DocenteRatificacionMateria[]>();
+    for (const r of this.ratificacionesFiltradas()) {
+      const sem = r.semestre && r.semestre > 0 ? r.semestre : 99;
+      if (!mapa.has(sem)) mapa.set(sem, []);
+      mapa.get(sem)!.push(r);
+    }
+    return Array.from(mapa.entries())
+      .sort((a, b) => a[0] - b[0])
+      .map(([sem, items]) => ({
+        semestre: sem,
+        label: sem === 99 ? 'Sin Semestre Definido' : `${sem}° Semestre`,
+        items: [...items].sort((a, b) => (a.materiaNombre || '').localeCompare(b.materiaNombre || '', 'es')),
+        acefalasCount: items.filter(i => Boolean(i.acefala)).length
+      }));
+  });
+
+  public toggleColumnaRatificacion(col: string): void {
+    this.columnasRatificacion.update(prev => ({
+      ...prev,
+      [col]: !prev[col]
+    }));
+  }
+
+  public etiquetaTipoMateria(tipo?: string | null): string {
+    if (tipo === 'TEORICO_PRACTICO') return 'Teórico-Práctico';
+    if (tipo === 'PRACTICO') return 'Práctico';
+    if (tipo === 'TEORICO') return 'Teórico';
+    return '—';
+  }
 
   public kpisRatificacion = computed(() => {
     const lista = this.ratificaciones();
     const total = lista.length;
-    const ratificados = lista.filter(r => (r.estadoFinal || r.estadoDefinitivo) === 'RATIFICADO').length;
-    const noRatificados = lista.filter(r => (r.estadoFinal || r.estadoDefinitivo) === 'NO_RATIFICADO').length;
-    const modificados = lista.filter(r => Boolean(r.modificadoManualmente || r.esModificadoManualmente)).length;
-    const pctRatificados = total > 0 ? Math.round((ratificados / total) * 100) : 0;
-    const pctNoRatificados = total > 0 ? Math.round((noRatificados / total) * 100) : 0;
-    return { total, ratificados, noRatificados, modificados, pctRatificados, pctNoRatificados };
+    const asignadas = lista.filter(r => !r.acefala);
+    const acefalas = lista.filter(r => Boolean(r.acefala)).length;
+    const ratificados = asignadas.filter(r => (r.estadoFinal || r.estadoDefinitivo) === 'RATIFICADO').length;
+    const noRatificados = asignadas.filter(r => (r.estadoFinal || r.estadoDefinitivo) === 'NO_RATIFICADO').length;
+    const modificados = asignadas.filter(r => Boolean(r.modificadoManualmente || r.esModificadoManualmente)).length;
+    const conObservaciones = lista.filter(r => 
+      r.validacionDirectorCarrera?.estado === 'OBSERVADO' ||
+      r.validacionDirectorAcademico?.estado === 'OBSERVADO' ||
+      r.validacionVicerrectorado?.estado === 'OBSERVADO'
+    ).length;
+    const conSobrecarga = lista.filter(r => Boolean(r.tieneSobrecarga)).length;
+    const pctRatificados = asignadas.length > 0 ? Math.round((ratificados / asignadas.length) * 100) : 0;
+    const pctNoRatificados = asignadas.length > 0 ? Math.round((noRatificados / asignadas.length) * 100) : 0;
+    return {
+      total,
+      totalAsignadas: asignadas.length,
+      acefalas,
+      ratificados,
+      noRatificados,
+      modificados,
+      conObservaciones,
+      conSobrecarga,
+      pctRatificados,
+      pctNoRatificados
+    };
   });
 
   public cumplimientosFiltrados = computed(() => {
@@ -3543,6 +5493,7 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
     }
 
     this.cargarEstadoPeriodo();
+    this.cargarVentanasValidacion();
     this.cargarInstrumentoVigente();
     if (this.esAdminOResponsable()) {
       this.cargarTodosInstrumentos();
@@ -3644,6 +5595,7 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
 
   public cambiarARatificaciones(): void {
     this.vistaActiva.set('ratificaciones');
+    this.cargarVentanasValidacion();
     this.cargarRatificaciones();
   }
 
@@ -4025,6 +5977,806 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
     this.mostrarToast('Reporte PDF de ratificación generado con éxito.');
   }
 
+  // =========================================================================
+  // GOBERNANZA DE VENTANAS DE VALIDACIÓN POR ROL
+  // =========================================================================
+
+  public cargarVentanasValidacion(): void {
+    this.evaluacionService.obtenerVentanasValidacion().subscribe({
+      next: config => {
+        this.ventanasValidacion.set(config);
+      },
+      error: err => {
+        console.warn('Error al cargar configuración de ventanas de validación:', err);
+      }
+    });
+  }
+
+  public toggleVentanaDirectorCarrera(): void {
+    const actual = this.ventanasValidacion();
+    const nuevo = actual ? !actual.validacionDirectorCarreraHabilitada : false;
+    this.guardandoVentanas.set(true);
+    this.evaluacionService.actualizarVentanasValidacion({
+      validacionDirectorCarreraHabilitada: nuevo,
+      validacionDirectorAcademicoHabilitada: actual ? actual.validacionDirectorAcademicoHabilitada : true
+    }).subscribe({
+      next: res => {
+        this.guardandoVentanas.set(false);
+        this.ventanasValidacion.set(res);
+        this.mostrarToast(`Validaciones de Directores de Carrera ${res.validacionDirectorCarreraHabilitada ? 'HABILITADAS' : 'DESHABILITADAS'}.`);
+      },
+      error: err => {
+        this.guardandoVentanas.set(false);
+        this.mostrarToast(err?.error?.message || 'Error al actualizar ventana de validación.');
+      }
+    });
+  }
+
+  public toggleVentanaDirectorAcademico(): void {
+    const actual = this.ventanasValidacion();
+    const nuevo = actual ? !actual.validacionDirectorAcademicoHabilitada : false;
+    this.guardandoVentanas.set(true);
+    this.evaluacionService.actualizarVentanasValidacion({
+      validacionDirectorCarreraHabilitada: actual ? actual.validacionDirectorCarreraHabilitada : true,
+      validacionDirectorAcademicoHabilitada: nuevo
+    }).subscribe({
+      next: res => {
+        this.guardandoVentanas.set(false);
+        this.ventanasValidacion.set(res);
+        this.mostrarToast(`Validaciones de Dirección Académica ${res.validacionDirectorAcademicoHabilitada ? 'HABILITADAS' : 'DESHABILITADAS'}.`);
+      },
+      error: err => {
+        this.guardandoVentanas.set(false);
+        this.mostrarToast(err?.error?.message || 'Error al actualizar ventana de validación.');
+      }
+    });
+  }
+
+  // =========================================================================
+  // OBSERVACIONES MULTINIVEL (DIRECTOR CARRERA, DIR ACADÉMICO, VICERRECTOR)
+  // =========================================================================
+
+  public abrirModalObservacion(r: DocenteRatificacionMateria, rol: 'DIRECTOR_CARRERA' | 'DIRECTOR_ACADEMICO' | 'VICERRECTOR_INSTITUCIONAL', estadoForzado?: 'VALIDADO' | 'OBSERVADO'): void {
+    this.itemObservacionSeleccionado.set(r);
+    this.rolObservacionSeleccionado.set(rol);
+    let valActual: ValidacionRol | null | undefined = null;
+    if (rol === 'DIRECTOR_CARRERA') valActual = r.validacionDirectorCarrera;
+    else if (rol === 'DIRECTOR_ACADEMICO') valActual = r.validacionDirectorAcademico;
+    else if (rol === 'VICERRECTOR_INSTITUCIONAL') valActual = r.validacionVicerrectorado;
+
+    this.validacionRolActual.set(valActual || null);
+    const estadoInicial: 'VALIDADO' | 'OBSERVADO' = estadoForzado
+      || (valActual?.estado === 'OBSERVADO' ? 'OBSERVADO' : 'VALIDADO');
+    this.estadoObservacionForm.set(estadoInicial);
+    this.textoObservacionForm.set(valActual?.observacion || '');
+    this.archivoPdfSeleccionado = null;
+    this.nombreArchivoPdf.set(valActual?.adjuntoPdfNombre || '');
+    this.urlArchivoPdf.set(valActual?.adjuntoPdfUrl || '');
+    this.modalObservacionVisible.set(true);
+  }
+
+  public cerrarModalObservacion(): void {
+    this.modalObservacionVisible.set(false);
+    this.pendienteDeshabilitarProyeccion.set(null);
+    this.itemObservacionSeleccionado.set(null);
+    this.validacionRolActual.set(null);
+    this.textoObservacionForm.set('');
+    this.archivoPdfSeleccionado = null;
+    this.nombreArchivoPdf.set('');
+    this.urlArchivoPdf.set('');
+  }
+
+  public onArchivoPdfChange(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    if (input.files && input.files.length > 0) {
+      const file = input.files[0];
+      if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+        this.mostrarToast('Solo se permiten documentos en formato PDF.');
+        input.value = '';
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        this.mostrarToast('El documento PDF no debe exceder 10 MB.');
+        input.value = '';
+        return;
+      }
+      this.archivoPdfSeleccionado = file;
+      this.nombreArchivoPdf.set(file.name);
+      this.urlArchivoPdf.set('');
+    }
+  }
+
+  public guardarObservacionRol(): void {
+    const r = this.itemObservacionSeleccionado();
+    if (!r) return;
+    const rol = this.rolObservacionSeleccionado();
+    const estado = this.estadoObservacionForm();
+    const obs = this.textoObservacionForm().trim();
+
+    const pendienteDeshab = this.pendienteDeshabilitarProyeccion();
+    if (pendienteDeshab && estado !== 'OBSERVADO') {
+      this.mostrarToast('Para deshabilitar un grupo con docente debés seleccionar OBSERVADO e indicar el motivo.');
+      return;
+    }
+
+    if (estado === 'OBSERVADO' && obs.length < 5) {
+      this.mostrarToast('Por favor describe la observación con al menos 5 caracteres.');
+      return;
+    }
+
+    this.guardandoObservacionRol.set(true);
+    const req: GuardarValidacionRolRequest = {
+      gestion: r.gestion || this.storage.gestionActiva(),
+      sedeCodigo: r.sedeCodigo,
+      carreraCodigo: r.carreraCodigo,
+      materiaCodigo: r.materiaCodigo,
+      materiaNombre: r.materiaNombre,
+      grupoCodigo: r.grupoCodigo || '',
+      docenteCi: r.docenteCi || '',
+      docenteNombre: r.docenteNombre || '',
+      nivelRol: rol,
+      estado: estado,
+      observacion: obs
+    };
+
+    this.evaluacionService.guardarValidacionRol(req, this.archivoPdfSeleccionado || undefined).subscribe({
+      next: validacionGuardada => {
+        this.guardandoObservacionRol.set(false);
+        this.mostrarToast(`Validación de ${rol.replace('_', ' ')} guardada correctamente.`);
+        this.ratificaciones.update(lista => lista.map(item => {
+          if (item.materiaCodigo === r.materiaCodigo && (item.grupoCodigo || '') === (r.grupoCodigo || '') && (item.docenteCi || '') === (r.docenteCi || '')) {
+            const updated = { ...item };
+            if (rol === 'DIRECTOR_CARRERA') updated.validacionDirectorCarrera = validacionGuardada;
+            else if (rol === 'DIRECTOR_ACADEMICO') updated.validacionDirectorAcademico = validacionGuardada;
+            else if (rol === 'VICERRECTOR_INSTITUCIONAL') updated.validacionVicerrectorado = validacionGuardada;
+            return updated;
+          }
+          return item;
+        }));
+        this.cerrarModalObservacion();
+        if (pendienteDeshab) {
+          this.ejecutarToggleProyeccionMateria(pendienteDeshab, false);
+        }
+      },
+      error: err => {
+        this.guardandoObservacionRol.set(false);
+        this.mostrarToast(err?.error?.message || 'Error al guardar la observación.');
+      }
+    });
+  }
+
+  public validarTodaLaCarrera(rol: 'DIRECTOR_CARRERA' | 'DIRECTOR_ACADEMICO' | 'VICERRECTOR_INSTITUCIONAL'): void {
+    const pendientes = this.ratificaciones().filter(r => {
+      if (r.acefala || r.estadoDefinitivo === 'DESHABILITADA') return false;
+      if (rol === 'DIRECTOR_CARRERA') return !r.validacionDirectorCarrera || r.validacionDirectorCarrera.estado === 'PENDIENTE';
+      if (rol === 'DIRECTOR_ACADEMICO') return !r.validacionDirectorAcademico || r.validacionDirectorAcademico.estado === 'PENDIENTE';
+      return !r.validacionVicerrectorado || r.validacionVicerrectorado.estado === 'PENDIENTE';
+    });
+
+    if (pendientes.length === 0) {
+      this.mostrarToast('No hay asignaturas pendientes por validar para este rol en la carrera.');
+      return;
+    }
+
+    this.rolValidarCarreraPendiente.set(rol);
+    this.cantidadValidarCarreraPendiente.set(pendientes.length);
+    this.carreraValidarNombre.set(pendientes[0].carreraNombre || this.filtroCarreraCodigo || pendientes[0].carreraCodigo);
+    this.modalValidarCarreraVisible.set(true);
+  }
+
+  public cerrarModalValidarCarrera(): void {
+    this.modalValidarCarreraVisible.set(false);
+    this.rolValidarCarreraPendiente.set(null);
+    this.cantidadValidarCarreraPendiente.set(0);
+    this.carreraValidarNombre.set('');
+  }
+
+  public ejecutarValidarTodaLaCarrera(): void {
+    const rol = this.rolValidarCarreraPendiente();
+    if (!rol) return;
+
+    const pendientes = this.ratificaciones().filter(r => {
+      if (r.acefala || r.estadoDefinitivo === 'DESHABILITADA') return false;
+      if (rol === 'DIRECTOR_CARRERA') return !r.validacionDirectorCarrera || r.validacionDirectorCarrera.estado === 'PENDIENTE';
+      if (rol === 'DIRECTOR_ACADEMICO') return !r.validacionDirectorAcademico || r.validacionDirectorAcademico.estado === 'PENDIENTE';
+      return !r.validacionVicerrectorado || r.validacionVicerrectorado.estado === 'PENDIENTE';
+    });
+
+    if (pendientes.length === 0) {
+      this.cerrarModalValidarCarrera();
+      this.mostrarToast('No hay asignaturas pendientes por validar para este rol en la carrera.');
+      return;
+    }
+
+    const gestion = this.storage.gestionActiva();
+    const sedeCodigo = this.filtroSedeCodigo || pendientes[0].sedeCodigo;
+    const carreraCodigo = this.filtroCarreraCodigo || pendientes[0].carreraCodigo;
+
+    this.validandoCarrera.set(true);
+    this.evaluacionService.validarCarreraMasivo({
+      gestion,
+      sedeCodigo,
+      carreraCodigo,
+      nivelRol: rol,
+      items: pendientes.map(p => ({
+        materiaCodigo: p.materiaCodigo,
+        materiaNombre: p.materiaNombre,
+        grupoCodigo: p.grupoCodigo || '',
+        docenteCi: p.docenteCi || '',
+        docenteNombre: p.docenteNombre || ''
+      }))
+    }).subscribe({
+      next: res => {
+        this.validandoCarrera.set(false);
+        this.cerrarModalValidarCarrera();
+        this.mostrarToast(`Se validaron ${res?.validados ?? pendientes.length} asignaturas de la carrera (${rol.replace('_', ' ')}).`);
+        this.cargarRatificaciones();
+      },
+      error: err => {
+        this.validandoCarrera.set(false);
+        this.mostrarToast(err?.error?.message || 'Error al validar masivamente la carrera.');
+      }
+    });
+  }
+
+  public verAdjuntoValidacionActual(): void {
+    if (this.archivoPdfSeleccionado) {
+      const blobUrl = URL.createObjectURL(this.archivoPdfSeleccionado);
+      window.open(blobUrl, '_blank');
+      return;
+    }
+    const url = this.urlArchivoPdf();
+    if (url) {
+      window.open(url, '_blank');
+      return;
+    }
+    const nombre = this.nombreArchivoPdf();
+    if (nombre) {
+      this.descargarAdjuntoValidacion(nombre);
+    }
+  }
+
+  public descargarAdjuntoValidacion(archivoNombre: string): void {
+    if (!archivoNombre) return;
+    window.open(this.evaluacionService.obtenerAdjuntoValidacionUrl(archivoNombre), '_blank');
+  }
+
+  public abrirUrlPdf(url?: string | null): void {
+    if (!url) return;
+    window.open(url, '_blank');
+  }
+
+  // =========================================================================
+  // ASIGNACIÓN DE ACEFALÍA / CREACIÓN DE GRUPO / REASIGNAR POR EL DIRECTOR
+  // =========================================================================
+
+  public materiasDisponiblesParaReasignacion = computed<DocenteRatificacionMateria[]>(() => {
+    const item = this.itemAcefaliaSeleccionado();
+    if (!item) return [];
+    const map = new Map<string, DocenteRatificacionMateria>();
+    for (const r of this.ratificaciones()) {
+      if ((r.sedeCodigo || '').toUpperCase() !== (item.sedeCodigo || '').toUpperCase() ||
+          (r.carreraCodigo || '').toUpperCase() !== (item.carreraCodigo || '').toUpperCase()) {
+        continue;
+      }
+      if ((r.materiaCodigo || '').toUpperCase() === (item.materiaCodigo || '').toUpperCase()) {
+        continue;
+      }
+      if (r.materiaHabilitada === false) {
+        continue;
+      }
+      const key = (r.materiaCodigo || '').toUpperCase();
+      const existente = map.get(key);
+      if (!existente || (r.acefala && !existente.acefala)) {
+        map.set(key, r);
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => {
+      if (Boolean(a.acefala) !== Boolean(b.acefala)) {
+        return a.acefala ? -1 : 1;
+      }
+      return (a.materiaNombre || '').localeCompare(b.materiaNombre || '', 'es', { sensitivity: 'base' });
+    });
+  });
+
+  public toggleProyeccionMateria(r: DocenteRatificacionMateria): void {
+    const nuevoEstado = r.materiaHabilitada === false;
+
+    // Regla obligatoria: si se intenta deshabilitar un grupo/materia con docente sin reasignar ni observación previa,
+    // exigir primero la observación antes de persistir la deshabilitación.
+    if (!nuevoEstado && !r.acefala && !r.reasignadaAotraMateria && r.validacionDirectorCarrera?.estado !== 'OBSERVADO') {
+      this.pendienteDeshabilitarProyeccion.set(r);
+      this.abrirModalObservacion(r, 'DIRECTOR_CARRERA', 'OBSERVADO');
+      return;
+    }
+
+    this.ejecutarToggleProyeccionMateria(r, nuevoEstado);
+  }
+
+  private ejecutarToggleProyeccionMateria(r: DocenteRatificacionMateria, nuevoEstado: boolean): void {
+    const gestion = r.gestion || this.storage.gestionActiva();
+    const grupoCodigo = r.grupoCodigo && r.grupoCodigo !== 'SIN_GRUPO' ? r.grupoCodigo : '';
+    const etiquetaGrupo = grupoCodigo ? ` (${grupoCodigo})` : '';
+
+    this.evaluacionService.toggleMateriaProyeccion({
+      gestion,
+      sedeCodigo: r.sedeCodigo,
+      carreraCodigo: r.carreraCodigo,
+      materiaCodigo: r.materiaCodigo,
+      grupoCodigo,
+      materiaNombre: r.materiaNombre,
+      habilitada: nuevoEstado
+    }).subscribe({
+      next: () => {
+        this.mostrarToast(
+          nuevoEstado
+            ? `Grupo/Materia ${r.materiaCodigo}${etiquetaGrupo} habilitado para la proyección.`
+            : `Grupo/Materia ${r.materiaCodigo}${etiquetaGrupo} deshabilitado en proyección.`
+        );
+        this.cargarRatificaciones();
+      },
+      error: err => {
+        this.mostrarToast(err?.error?.message || 'Error al actualizar estado de proyección de la materia.');
+      }
+    });
+  }
+
+  public grupoDuplicadoInfo = computed<DocenteRatificacionMateria | null>(() => {
+    if (!this.modalAcefaliaVisible()) return null;
+    const item = this.itemAcefaliaSeleccionado();
+    const codigo = this.formCodigoGrupo().trim().toUpperCase();
+    if (!item || !codigo) return null;
+
+    const targetMateriaCod = this.modalModoAccion() === 'REASIGNAR'
+      ? this.formDestinoMateriaCodigo().trim().toUpperCase()
+      : (item.materiaCodigo || '').toUpperCase();
+
+    if (!targetMateriaCod) return null;
+
+    return this.ratificaciones().find(r =>
+      !r.acefala &&
+      (r.sedeCodigo || '').toUpperCase() === (item.sedeCodigo || '').toUpperCase() &&
+      (r.carreraCodigo || '').toUpperCase() === (item.carreraCodigo || '').toUpperCase() &&
+      (r.materiaCodigo || '').toUpperCase() === targetMateriaCod &&
+      (r.grupoCodigo || '').toUpperCase() === codigo
+    ) || null;
+  });
+
+  private sugerirSiguienteCodigoGrupoParaCodigo(sedeCod: string, carCod: string, matCod: string, tipo: string): string {
+    const prefijo = `${tipo.toUpperCase()}-`;
+    let maxNum = 0;
+    for (const r of this.ratificaciones()) {
+      if (!r.acefala &&
+          (r.sedeCodigo || '').toUpperCase() === sedeCod.toUpperCase() &&
+          (r.carreraCodigo || '').toUpperCase() === carCod.toUpperCase() &&
+          (r.materiaCodigo || '').toUpperCase() === matCod.toUpperCase()) {
+        const cod = (r.grupoCodigo || '').toUpperCase();
+        if (cod.startsWith(prefijo)) {
+          const num = parseInt(cod.substring(prefijo.length), 10);
+          if (!isNaN(num) && num > maxNum) {
+            maxNum = num;
+          }
+        }
+      }
+    }
+    return `${prefijo}${String(maxNum + 1).padStart(2, '0')}`;
+  }
+
+  private sugerirSiguienteCodigoGrupo(item: DocenteRatificacionMateria, tipo: string): string {
+    return this.sugerirSiguienteCodigoGrupoParaCodigo(item.sedeCodigo || '', item.carreraCodigo || '', item.materiaCodigo || '', tipo);
+  }
+
+  public abrirModalAsignarAcefalia(r: DocenteRatificacionMateria): void {
+    this.itemAcefaliaSeleccionado.set(r);
+    this.modalModoAccion.set('ACEFALIA');
+    this.formCrearSinDocente.set(false);
+    this.formDestinoMateriaCodigo.set('');
+    const tipo = r.tipoGrupo && r.tipoGrupo !== 'SIN_GRUPO' ? r.tipoGrupo : 'TA';
+    this.formTipoGrupo.set(tipo);
+    const grupo = (!r.grupoCodigo || r.grupoCodigo === 'SIN_GRUPO')
+      ? this.sugerirSiguienteCodigoGrupo(r, tipo)
+      : r.grupoCodigo;
+    this.formCodigoGrupo.set(grupo);
+    this.formEsGrupoNuevo.set(false);
+    this.formDocenteCi.set('');
+    this.formDocenteNombre.set('');
+    this.busquedaDocenteModal.set('');
+    this.docentesSugeridos.set([]);
+    this.modalAcefaliaVisible.set(true);
+    this.buscarDocentesParaModal('');
+  }
+
+  public abrirModalCrearGrupo(r: DocenteRatificacionMateria): void {
+    this.itemAcefaliaSeleccionado.set(r);
+    this.modalModoAccion.set('NUEVO_GRUPO');
+    this.formCrearSinDocente.set(false);
+    this.formDestinoMateriaCodigo.set('');
+    this.formTipoGrupo.set('TA');
+    this.formCodigoGrupo.set(this.sugerirSiguienteCodigoGrupo(r, 'TA'));
+    this.formEsGrupoNuevo.set(true);
+    if (r.docenteCi && r.docenteCi !== 'SIN_DOCENTE') {
+      this.formDocenteCi.set(r.docenteCi);
+    } else {
+      this.formDocenteCi.set('');
+    }
+    if (r.docenteNombre && r.docenteNombre !== 'SIN DOCENTE ASIGNADO') {
+      this.formDocenteNombre.set(r.docenteNombre);
+    } else {
+      this.formDocenteNombre.set('');
+    }
+    this.busquedaDocenteModal.set('');
+    this.docentesSugeridos.set([]);
+    this.modalAcefaliaVisible.set(true);
+  }
+
+  public abrirModalReasignarDocente(r: DocenteRatificacionMateria): void {
+    this.itemAcefaliaSeleccionado.set(r);
+    this.modalModoAccion.set('REASIGNAR');
+    this.formCrearSinDocente.set(false);
+    this.formDestinoMateriaCodigo.set('');
+    this.busquedaMateriaDestino.set('');
+    this.formTipoGrupo.set('TA');
+    this.formCodigoGrupo.set('TA-01');
+    this.formEsGrupoNuevo.set(false);
+    this.formDocenteCi.set(r.docenteCi || '');
+    this.formDocenteNombre.set(r.docenteNombre || '');
+    this.busquedaDocenteModal.set('');
+    this.docentesSugeridos.set([]);
+    this.modalAcefaliaVisible.set(true);
+  }
+
+  public materiasDestinoFiltradas = computed<DocenteRatificacionMateria[]>(() => {
+    const base = this.materiasDisponiblesParaReasignacion();
+    const q = this.busquedaMateriaDestino().trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(m =>
+      (m.materiaCodigo || '').toLowerCase().includes(q) ||
+      (m.materiaNombre || '').toLowerCase().includes(q) ||
+      (m.semestre ? `sem ${m.semestre} semestre ${m.semestre}`.includes(q) : false)
+    );
+  });
+
+  public onSeleccionarMateriaDestino(matCod: string): void {
+    this.formDestinoMateriaCodigo.set(matCod);
+    const item = this.itemAcefaliaSeleccionado();
+    if (item && matCod) {
+      this.formCodigoGrupo.set(
+        this.sugerirSiguienteCodigoGrupoParaCodigo(item.sedeCodigo || '', item.carreraCodigo || '', matCod, this.formTipoGrupo())
+      );
+    }
+  }
+
+  public onCambiarTipoGrupo(nuevoTipo: string): void {
+    this.formTipoGrupo.set(nuevoTipo);
+    const item = this.itemAcefaliaSeleccionado();
+    if (item) {
+      const targetCod = this.modalModoAccion() === 'REASIGNAR'
+        ? this.formDestinoMateriaCodigo()
+        : item.materiaCodigo;
+      if (targetCod) {
+        this.formCodigoGrupo.set(
+          this.sugerirSiguienteCodigoGrupoParaCodigo(item.sedeCodigo || '', item.carreraCodigo || '', targetCod, nuevoTipo)
+        );
+        return;
+      }
+    }
+    const actual = this.formCodigoGrupo().trim().toUpperCase();
+    const matchNum = actual.match(/^[A-Z]{2}-(\d{1,2})$/);
+    if (matchNum) {
+      const numPadded = matchNum[1].padStart(2, '0');
+      this.formCodigoGrupo.set(`${nuevoTipo}-${numPadded}`);
+    } else {
+      this.formCodigoGrupo.set(`${nuevoTipo}-01`);
+    }
+  }
+
+  public onCodigoGrupoInput(valor: string): void {
+    this.formCodigoGrupo.set((valor || '').toUpperCase().replace(/\s+/g, ''));
+  }
+
+  public normalizarCodigoGrupo(): void {
+    const tipo = this.formTipoGrupo();
+    const raw = this.formCodigoGrupo().trim().toUpperCase();
+    if (!raw) {
+      this.formCodigoGrupo.set(`${tipo}-01`);
+      return;
+    }
+    const soloNumero = raw.match(/^(\d{1,2})$/);
+    if (soloNumero) {
+      this.formCodigoGrupo.set(`${tipo}-${soloNumero[1].padStart(2, '0')}`);
+      return;
+    }
+    const conPrefijo = raw.match(/^([A-Z]{2})-?(\d{1,2})$/);
+    if (conPrefijo) {
+      this.formCodigoGrupo.set(`${tipo}-${conPrefijo[2].padStart(2, '0')}`);
+    }
+  }
+
+  public codigoGrupoValido(): boolean {
+    const tipo = this.formTipoGrupo();
+    const codigo = this.formCodigoGrupo().trim().toUpperCase();
+    const regex = new RegExp(`^${tipo}-(0[1-9]|[1-9]\\d)$`);
+    return regex.test(codigo);
+  }
+
+  public onBuscarDocenteModal(texto: string): void {
+    this.busquedaDocenteModal.set(texto);
+    clearTimeout(this._buscarDocentesDebounce);
+    this._buscarDocentesDebounce = setTimeout(() => {
+      this.buscarDocentesParaModal(texto);
+    }, 250);
+  }
+
+  public buscarDocentesParaModal(q: string): void {
+    this.cargandoDocentesSugeridos.set(true);
+    this.evaluacionService.buscarDocentes(q).subscribe({
+      next: lista => {
+        this.cargandoDocentesSugeridos.set(false);
+        this.docentesSugeridos.set(lista || []);
+      },
+      error: () => {
+        this.cargandoDocentesSugeridos.set(false);
+        const query = q.trim().toLowerCase();
+        const docs: DocenteBusqueda[] = this.ratificaciones()
+          .filter(r => !r.acefala && !!r.docenteCi && !!r.docenteNombre)
+          .filter(r => (r.docenteCi || '').toLowerCase().includes(query) || (r.docenteNombre || '').toLowerCase().includes(query))
+          .map(r => ({ ci: r.docenteCi!, nombreCompleto: r.docenteNombre || '' }));
+        const unicos = Array.from(new Map(docs.map(d => [d.ci, d])).values());
+        this.docentesSugeridos.set(unicos);
+      }
+    });
+  }
+
+  public seleccionarDocenteSugerido(doc: DocenteBusqueda): void {
+    this.formDocenteCi.set(doc.ci);
+    this.formDocenteNombre.set(doc.nombreCompleto);
+    this.busquedaDocenteModal.set(`${doc.ci} - ${doc.nombreCompleto}`);
+    this.docentesSugeridos.set([]);
+  }
+
+  public onCiInput(ci: string): void {
+    this.formDocenteCi.set(ci);
+    const coincidencia = this.docentesSugeridos().find(d => d.ci === ci.trim());
+    if (coincidencia) {
+      this.formDocenteNombre.set(coincidencia.nombreCompleto);
+    } else if (ci.trim().length >= 5) {
+      this.evaluacionService.buscarDocentes(ci.trim()).subscribe({
+        next: res => {
+          const exacto = res.find(d => d.ci === ci.trim());
+          if (exacto) {
+            this.formDocenteNombre.set(exacto.nombreCompleto);
+          }
+        }
+      });
+    }
+  }
+
+  public cerrarModalAcefalia(): void {
+    this.modalAcefaliaVisible.set(false);
+    this.itemAcefaliaSeleccionado.set(null);
+    this.formCrearSinDocente.set(false);
+    this.formDocenteCi.set('');
+    this.formDocenteNombre.set('');
+    this.busquedaDocenteModal.set('');
+    this.docentesSugeridos.set([]);
+  }
+
+  public guardarAsignacionAcefalia(): void {
+    const r = this.itemAcefaliaSeleccionado();
+    if (!r) return;
+    const sinDocente = this.formCrearSinDocente();
+    const ci = sinDocente ? '' : this.formDocenteCi().trim();
+    const nombre = sinDocente ? 'SIN DOCENTE ASIGNADO' : this.formDocenteNombre().trim();
+    const grupo = this.formCodigoGrupo().trim();
+
+    if (!sinDocente && (!ci || !nombre)) {
+      this.mostrarToast('Debe ingresar el C.I. y el Nombre del docente a asignar.');
+      return;
+    }
+    if (!grupo) {
+      this.mostrarToast('Debe especificar el código de grupo (ej: TA-01, PS-01).');
+      return;
+    }
+
+    const esReasigMat = this.modalModoAccion() === 'REASIGNAR';
+    let targetMatCod = r.materiaCodigo;
+    let targetMatNom = r.materiaNombre;
+    let targetSem = r.semestre;
+    let targetSyllabus = r.syllabusCourseId;
+
+    if (esReasigMat) {
+      const destCod = this.formDestinoMateriaCodigo().trim();
+      const destObj = this.materiasDisponiblesParaReasignacion().find(m => m.materiaCodigo === destCod);
+      if (!destObj) {
+        this.mostrarToast('Debe seleccionar la nueva materia destino.');
+        return;
+      }
+      targetMatCod = destObj.materiaCodigo;
+      targetMatNom = destObj.materiaNombre;
+      targetSem = destObj.semestre;
+      targetSyllabus = destObj.syllabusCourseId;
+    }
+
+    this.guardandoAsignacionAcefalia.set(true);
+    const req: AsignarDocenteAcefaliaRequest = {
+      gestion: r.gestion || this.storage.gestionActiva(),
+      sedeCodigo: r.sedeCodigo,
+      carreraCodigo: r.carreraCodigo,
+      materiaCodigo: targetMatCod,
+      materiaNombre: targetMatNom,
+      semestre: targetSem,
+      syllabusCourseId: targetSyllabus,
+      grupoCodigo: grupo,
+      tipoGrupo: this.formTipoGrupo(),
+      docenteCi: ci,
+      docenteNombre: nombre,
+      esGrupoNuevo: this.formEsGrupoNuevo(),
+      esReasignacionMateria: esReasigMat,
+      origenMateriaCodigo: esReasigMat ? r.materiaCodigo : undefined,
+      origenMateriaNombre: esReasigMat ? r.materiaNombre : undefined,
+      origenGrupoCodigo: esReasigMat ? (r.grupoCodigo || '') : undefined,
+      notaDirectorArrastrada: esReasigMat ? (r.notaDirector50 ?? null) : null,
+      notaEstudiantesArrastrada: esReasigMat ? (r.notaEstudiantes50 ?? null) : null,
+      notaFinalArrastrada: esReasigMat ? (r.notaFinal100 ?? null) : null,
+      estadoRatificacionArrastrado: esReasigMat ? (r.estadoFinal || r.estadoDefinitivo || 'RATIFICADO') : undefined
+    };
+
+    this.evaluacionService.asignarDocenteAcefalia(req).subscribe({
+      next: () => {
+        this.guardandoAsignacionAcefalia.set(false);
+        this.cerrarModalAcefalia();
+        this.mostrarToast(
+          sinDocente
+            ? `Grupo acéfalo ${grupo} creado correctamente en ${targetMatCod}.`
+            : (esReasigMat
+                ? 'Materia reasignada con éxito manteniendo la evaluación y ratificación del docente.'
+                : 'Docente asignado con éxito a la materia.')
+        );
+        this.cargarRatificaciones();
+      },
+      error: err => {
+        this.guardandoAsignacionAcefalia.set(false);
+        this.mostrarToast(err?.error?.message || 'Error al asignar docente a la materia.');
+      }
+    });
+  }
+
+  public confirmarEliminarAsignacionDirector(r: DocenteRatificacionMateria): void {
+    this.itemEliminarAsignacion.set(r);
+    this.modalEliminarAsignacionVisible.set(true);
+  }
+
+  public cerrarModalEliminarAsignacion(): void {
+    this.modalEliminarAsignacionVisible.set(false);
+    this.itemEliminarAsignacion.set(null);
+  }
+
+  public ejecutarEliminarAsignacionDirector(): void {
+    const r = this.itemEliminarAsignacion();
+    if (!r) return;
+
+    const esReasignado = r.estadoDefinitivo === 'REASIGNADO';
+    const gestion = r.gestion || this.storage.gestionActiva();
+    this.eliminandoAsignacion.set(true);
+
+    this.evaluacionService.eliminarAsignacionDirector(
+      gestion,
+      r.sedeCodigo,
+      r.carreraCodigo,
+      r.materiaCodigo,
+      r.grupoCodigo || ''
+    ).subscribe({
+      next: () => {
+        this.eliminandoAsignacion.set(false);
+        this.cerrarModalEliminarAsignacion();
+        this.mostrarToast(esReasignado ? 'Reasignación revertida al docente original.' : 'Grupo eliminado correctamente.');
+        this.cargarRatificaciones();
+      },
+      error: err => {
+        this.eliminandoAsignacion.set(false);
+        this.mostrarToast(err?.error?.message || 'Error al eliminar el grupo o asignación.');
+      }
+    });
+  }
+
+  // =========================================================================
+  // PARTES OFICIALES PARA TALENTO HUMANO (RATIFICADOS, OBSERVADOS, ACÉFALAS)
+  // =========================================================================
+
+  public descargarParteTalento(tipo: 'RATIFICADOS' | 'OBSERVADOS' | 'ACEFALIAS', formato: 'EXCEL' | 'PDF' = 'EXCEL'): void {
+    let lista = this.ratificaciones();
+    let tituloParte = '';
+    let archivoNombre = '';
+
+    if (tipo === 'RATIFICADOS') {
+      lista = lista.filter(r => !r.acefala && (r.estadoFinal || r.estadoDefinitivo) === 'RATIFICADO');
+      tituloParte = 'PARTE OFICIAL DE TALENTO HUMANO: DOCENTES RATIFICADOS';
+      archivoNombre = `parte_talento_humano_ratificados_${this.storage.gestionActiva()}_${new Date().toISOString().slice(0, 10)}`;
+    } else if (tipo === 'OBSERVADOS') {
+      lista = lista.filter(r =>
+        r.validacionDirectorCarrera?.estado === 'OBSERVADO' ||
+        r.validacionDirectorAcademico?.estado === 'OBSERVADO' ||
+        r.validacionVicerrectorado?.estado === 'OBSERVADO' ||
+        (r.estadoFinal || r.estadoDefinitivo) === 'NO_RATIFICADO'
+      );
+      tituloParte = 'PARTE OFICIAL DE TALENTO HUMANO: DOCENTES REASIGNADOS Y OBSERVADOS';
+      archivoNombre = `parte_talento_humano_observados_reasignados_${this.storage.gestionActiva()}_${new Date().toISOString().slice(0, 10)}`;
+    } else if (tipo === 'ACEFALIAS') {
+      lista = lista.filter(r => Boolean(r.acefala));
+      tituloParte = 'PARTE OFICIAL DE TALENTO HUMANO: MATERIAS ACÉFALAS (VACANTES)';
+      archivoNombre = `parte_talento_humano_materias_acefalas_${this.storage.gestionActiva()}_${new Date().toISOString().slice(0, 10)}`;
+    }
+
+    if (lista.length === 0) {
+      this.mostrarToast(`No se encontraron registros para el ${tituloParte.toLowerCase()}.`);
+      return;
+    }
+
+    if (formato === 'EXCEL') {
+      const headers = [
+        'Gestión',
+        'Sede',
+        'Carrera',
+        'Semestre',
+        'Código Materia',
+        'Asignatura',
+        'Grupo',
+        'Tipo Grupo',
+        'Docente CI',
+        'Docente',
+        'Total Materias Asignadas',
+        'Tiene Sobrecarga',
+        'Nota Director (50)',
+        'Nota Estudiantes (50)',
+        'Nota Final (100)',
+        'Estado Ratificación',
+        'Val. Dir. Carrera',
+        'Obs. Dir. Carrera',
+        'Val. Dir. Académico',
+        'Obs. Dir. Académico',
+        'Val. Vicerrectorado',
+        'Obs. Vicerrectorado',
+        'Es Acéfala'
+      ];
+
+      const rows = lista.map(r => [
+        `"${r.gestion || this.storage.gestionActiva()}"`,
+        `"${r.sedeCodigo || ''}"`,
+        `"${r.carreraNombre || r.carreraCodigo || ''}"`,
+        r.semestre !== undefined && r.semestre !== null ? r.semestre : '',
+        `"${r.materiaCodigo || ''}"`,
+        `"${r.materiaNombre || ''}"`,
+        `"${r.grupoCodigo || ''}"`,
+        `"${r.tipoGrupo || ''}"`,
+        `"${r.docenteCi || ''}"`,
+        `"${r.docenteNombre || ''}"`,
+        r.totalAsignaturasDocente || 0,
+        r.tieneSobrecarga ? 'SÍ' : 'NO',
+        r.notaDirector50 !== undefined && r.notaDirector50 !== null ? r.notaDirector50 : '',
+        r.notaEstudiantes50 !== undefined && r.notaEstudiantes50 !== null ? r.notaEstudiantes50 : '',
+        r.notaFinal100 !== undefined && r.notaFinal100 !== null ? r.notaFinal100 : '',
+        `"${r.estadoFinal || r.estadoDefinitivo || ''}"`,
+        `"${r.validacionDirectorCarrera?.estado || 'PENDIENTE'}"`,
+        `"${(r.validacionDirectorCarrera?.observacion || '').replace(/"/g, '""')}"`,
+        `"${r.validacionDirectorAcademico?.estado || 'PENDIENTE'}"`,
+        `"${(r.validacionDirectorAcademico?.observacion || '').replace(/"/g, '""')}"`,
+        `"${r.validacionVicerrectorado?.estado || 'PENDIENTE'}"`,
+        `"${(r.validacionVicerrectorado?.observacion || '').replace(/"/g, '""')}"`,
+        r.acefala ? 'SÍ' : 'NO'
+      ]);
+
+      const csvContent = '\uFEFF' + [headers.join(';'), ...rows.map(e => e.join(';'))].join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${archivoNombre}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      this.mostrarToast(`${tituloParte} exportado con éxito.`);
+    }
+  }
+
   public cambiarACumplimiento(): void {
     this.vistaActiva.set('cumplimiento');
     this.cargarCumplimiento();
@@ -4039,7 +6791,23 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
     this.cargandoFirmantes.set(true);
     this.evaluacionService.listarFirmantes().subscribe({
       next: lista => {
-        this.firmantesConfiguracion.set(lista || []);
+        const normalizada = (lista || []).map(f => {
+          const t = (f.tituloFirma || '').toLowerCase();
+          let titulo = 'Dirección Académica';
+          let orden = 1;
+          if (t.includes('talento')) {
+            titulo = 'Talento Humano';
+            orden = 3;
+          } else if (t.includes('vicerrectorado') || t.includes('institucional')) {
+            titulo = 'Vicerrectorado Institucional';
+            orden = 2;
+          } else if (f.esSoloVisual || f.rolCodigo === 'TALENTO_HUMANO') {
+            titulo = 'Talento Humano';
+            orden = 3;
+          }
+          return { ...f, tituloFirma: titulo, ordenFirma: orden };
+        });
+        this.firmantesConfiguracion.set(normalizada);
         this.cargandoFirmantes.set(false);
       },
       error: () => {
@@ -4049,7 +6817,15 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
     });
   }
 
+  public onCambiarTituloFirma(f: FirmanteConfiguracion, titulo: string): void {
+    f.tituloFirma = titulo;
+    if (titulo === 'Dirección Académica') f.ordenFirma = 1;
+    else if (titulo === 'Vicerrectorado Institucional') f.ordenFirma = 2;
+    else if (titulo === 'Talento Humano') f.ordenFirma = 3;
+  }
+
   public guardarFirmante(f: FirmanteConfiguracion): void {
+    this.onCambiarTituloFirma(f, f.tituloFirma || 'Dirección Académica');
     this.guardandoFirmanteId.set(f.usuarioId);
     this.evaluacionService.actualizarFirmante(f.usuarioId, {
       esFirmante: f.esFirmante,
@@ -4657,6 +7433,41 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
       },
       error: () => this.cargandoDocentes.set(false)
     });
+  }
+
+  public agruparMateriasChip(materias: MateriaDocenteItem[]): {
+    rep: MateriaDocenteItem;
+    grupos: string[];
+    gruposEvaluados: string[];
+  }[] {
+    const map = new Map<string, { rep: MateriaDocenteItem; grupos: Set<string>; gruposEvaluados: Set<string> }>();
+    for (const m of materias || []) {
+      const key = (m.materiaCodigo || m.materiaNombre || '').toUpperCase();
+      const gCod = (m.grupoCodigo || '').trim();
+      const existing = map.get(key);
+      if (!existing) {
+        const grupos = new Set<string>();
+        const gruposEvaluados = new Set<string>();
+        if (gCod) {
+          grupos.add(gCod);
+          if (m.registroEvaluacion) gruposEvaluados.add(m.registroEvaluacion.grupoCodigo || gCod);
+        }
+        map.set(key, { rep: m, grupos, gruposEvaluados });
+      } else {
+        if (!existing.rep.registroEvaluacion && m.registroEvaluacion) {
+          existing.rep = m;
+        }
+        if (gCod) {
+          existing.grupos.add(gCod);
+          if (m.registroEvaluacion) existing.gruposEvaluados.add(m.registroEvaluacion.grupoCodigo || gCod);
+        }
+      }
+    }
+    return Array.from(map.values()).map(v => ({
+      rep: v.rep,
+      grupos: Array.from(v.grupos),
+      gruposEvaluados: Array.from(v.gruposEvaluados)
+    }));
   }
 
   public alternarExpansionDocente(docenteNombre: string): void {
@@ -6022,13 +8833,35 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
   }
 
   public abrirFichaOficial(doc: DocenteEvaluacionRow, mat: MateriaDocenteItem): void {
-    const gestion = this.storage.gestionActiva() || '2026-1';
-    const sedeCodigo = this.filtroSedeCodigo;
-    const carreraCodigo = this.filtroCarreraCodigo;
-    const materiaCodigo = mat.materiaCodigo;
-    const docenteCi = doc.docenteCi || '';
-    const docenteNombre = doc.docenteNombre;
+    this.cargarFichaOficial(
+      this.storage.gestionActiva() || '2026-1',
+      this.filtroSedeCodigo,
+      this.filtroCarreraCodigo,
+      mat.materiaCodigo,
+      doc.docenteCi || '',
+      doc.docenteNombre
+    );
+  }
 
+  public abrirFichaOficialDesdeRatificacion(r: DocenteRatificacionMateria): void {
+    this.cargarFichaOficial(
+      r.gestion || this.storage.gestionActiva() || '2026-1',
+      r.sedeCodigo,
+      r.carreraCodigo,
+      r.materiaCodigo,
+      r.docenteCi || '',
+      r.docenteNombre
+    );
+  }
+
+  private cargarFichaOficial(
+    gestion: string,
+    sedeCodigo: string,
+    carreraCodigo: string,
+    materiaCodigo: string,
+    docenteCi: string,
+    docenteNombre: string
+  ): void {
     this.cargandoFichaOficial.set(true);
     this.evaluacionService.obtenerFichaOficial(gestion, sedeCodigo, carreraCodigo, materiaCodigo, docenteCi, docenteNombre).subscribe({
       next: ficha => {
@@ -6394,7 +9227,7 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
         pdf.setFont('helvetica', 'bold');
         pdf.setFontSize(5.5);
         pdf.setTextColor(purple.r, purple.g, purple.b);
-        pdf.text('RETROALIMENTACIÓN PEDAGÓGICA DEL DIRECTOR:', margin + 3, innerY);
+        pdf.text('OBSERVACIONES DEL DIRECTOR DE ACADÉMICA:', margin + 3, innerY);
         innerY += 3.5;
         pdf.setFont('helvetica', 'normal');
         pdf.setFontSize(6);
@@ -6431,6 +9264,38 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
         const line = pdf.splitTextToSize(ot.observacion, contentWidth - 6)[0];
         pdf.text(line, margin + 3, obsY + 3);
         obsY += 6.5;
+      });
+      currY += boxH + 3.5;
+    }
+
+    // Validaciones Multinivel con Respaldo PDF
+    if (ficha.validacionesRoles && ficha.validacionesRoles.length > 0) {
+      const vals = ficha.validacionesRoles;
+      const boxH = Math.min(vals.length * 9 + 5, 28);
+      pdf.setFillColor(lightBg.r, lightBg.g, lightBg.b);
+      pdf.setDrawColor(border.r, border.g, border.b);
+      pdf.roundedRect(margin, currY, contentWidth, boxH, 1, 1, 'FD');
+
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(5.5);
+      pdf.setTextColor(purple.r, purple.g, purple.b);
+      pdf.text('VALIDACIONES Y OBSERVACIONES MULTINIVEL (RESPALDOS PDF):', margin + 3, currY + 3.5);
+
+      let valY = currY + 7;
+      vals.slice(0, 3).forEach(v => {
+        const rolLabel = v.nivelRol === 'DIRECTOR_CARRERA' ? 'Dir. Carrera' : (v.nivelRol === 'DIRECTOR_ACADEMICO' ? 'Dir. Académica' : 'Vicerrectorado');
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(5.5);
+        pdf.setTextColor(dark.r, dark.g, dark.b);
+        pdf.text(`${rolLabel} [${v.estado}]${v.usuarioNombre ? ' - ' + v.usuarioNombre : ''}:`, margin + 3, valY);
+
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(5.5);
+        pdf.setTextColor(muted.r, muted.g, muted.b);
+        const detalle = `${v.observacion || 'Sin observación'}${v.adjuntoPdfNombre ? ' | PDF: ' + v.adjuntoPdfNombre : ''}`;
+        const line = pdf.splitTextToSize(detalle, contentWidth - 6)[0];
+        pdf.text(line, margin + 3, valY + 3);
+        valY += 6.5;
       });
       currY += boxH + 3.5;
     }

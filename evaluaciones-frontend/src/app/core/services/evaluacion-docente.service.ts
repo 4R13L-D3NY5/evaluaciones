@@ -19,7 +19,14 @@ import {
   GuardarObservacionTerceroRequest,
   ObservacionTercero,
   FirmanteConfiguracion,
-  ActualizarFirmanteRequest
+  ActualizarFirmanteRequest,
+  ValidacionRol,
+  GuardarValidacionRolRequest,
+  AsignarDocenteAcefaliaRequest,
+  ToggleMateriaProyeccionRequest,
+  ValidarCarreraRequest,
+  DocenteBusqueda,
+  ConfiguracionVentanasValidacion
 } from '../models/evaluacion-docente.models';
 
 @Injectable({
@@ -156,14 +163,17 @@ export class EvaluacionDocenteService {
     const estadoDef = String(r.estadoFinal || r.estadoDefinitivo || '').trim().toUpperCase();
     const estadoCalc = String(r.estadoCalculado || (notaFinal >= 71 ? 'RATIFICADO' : 'NO_RATIFICADO')).trim().toUpperCase();
 
+    const isAcefala = Boolean(r.acefala);
     // Si fue modificado manualmente, respetamos el estado manual. Si no, calculamos estrictamente con la nota oficial (>=71)
-    const estadoFinalNormalizado: 'RATIFICADO' | 'NO_RATIFICADO' = esManual && (estadoDef === 'RATIFICADO' || estadoDef === 'NO_RATIFICADO')
-      ? (estadoDef as 'RATIFICADO' | 'NO_RATIFICADO')
-      : (notaFinal >= 71 ? 'RATIFICADO' : 'NO_RATIFICADO');
+    const estadoFinalNormalizado: 'RATIFICADO' | 'NO_RATIFICADO' = isAcefala
+      ? ('ACEFALA' as any)
+      : (esManual && (estadoDef === 'RATIFICADO' || estadoDef === 'NO_RATIFICADO')
+          ? (estadoDef as 'RATIFICADO' | 'NO_RATIFICADO')
+          : (notaFinal >= 71 ? 'RATIFICADO' : 'NO_RATIFICADO'));
 
     return {
       ...r,
-      id: Number(r.id),
+      id: Number(r.id || 0),
       gestion: r.gestion,
       sedeCodigo: r.sedeCodigo,
       sedeNombre: r.sedeNombre,
@@ -180,8 +190,8 @@ export class EvaluacionDocenteService {
       notaEstudiantes50: Math.round(notaEst * 100) / 100,
       notaFinal: notaFinal,
       notaFinal100: Math.round(notaFinal * 100) / 100,
-      estadoCalculado: estadoCalc || (notaFinal >= 71 ? 'RATIFICADO' : 'NO_RATIFICADO'),
-      estadoDefinitivo: estadoFinalNormalizado,
+      estadoCalculado: isAcefala ? 'ACEFALA' : (estadoCalc || (notaFinal >= 71 ? 'RATIFICADO' : 'NO_RATIFICADO')),
+      estadoDefinitivo: isAcefala ? 'ACEFALA' : estadoFinalNormalizado,
       estadoFinal: estadoFinalNormalizado,
       esModificadoManualmente: esManual,
       modificadoManualmente: esManual,
@@ -194,7 +204,17 @@ export class EvaluacionDocenteService {
       directorEvaluado: Boolean(r.directorEvaluado),
       totalEstudiantesEvaluaron: Number(r.totalEstudiantesEvaluaron || 0),
       totalEstudiantesMatriculados: Number(r.totalEstudiantesMatriculados || 0),
-      estudiantesParticipacionPorcentaje: Number(r.estudiantesParticipacionPorcentaje || 0)
+      estudiantesParticipacionPorcentaje: Number(r.estudiantesParticipacionPorcentaje || 0),
+      acefala: isAcefala,
+      semestre: r.semestre,
+      syllabusCourseId: r.syllabusCourseId,
+      totalAsignaturasDocente: Number(r.totalAsignaturasDocente || 0),
+      tieneSobrecarga: Boolean(r.tieneSobrecarga),
+      esAsignacionDirector: Boolean(r.esAsignacionDirector),
+      tipoGrupo: r.tipoGrupo || 'TA',
+      validacionDirectorCarrera: r.validacionDirectorCarrera || { nivelRol: 'DIRECTOR_CARRERA', estado: 'VALIDADO' },
+      validacionDirectorAcademico: r.validacionDirectorAcademico || { nivelRol: 'DIRECTOR_ACADEMICO', estado: 'VALIDADO' },
+      validacionVicerrectorado: r.validacionVicerrectorado || { nivelRol: 'VICERRECTOR_INSTITUCIONAL', estado: 'VALIDADO' }
     };
   }
 
@@ -203,7 +223,7 @@ export class EvaluacionDocenteService {
     if (gestion) params = params.set('gestion', gestion);
     if (sedeCodigo && sedeCodigo !== 'TODAS') params = params.set('sedeCodigo', sedeCodigo);
     if (carreraCodigo && carreraCodigo !== 'TODAS') params = params.set('carreraCodigo', carreraCodigo);
-    if (estado && estado !== 'TODOS') params = params.set('estado', estado);
+    if (estado && estado !== 'TODOS') params = params.set('estadoFiltro', estado);
     return this._http.get<DocenteRatificacionMateria[]>(`${this._baseUrl}/reportes/ratificaciones`, { params }).pipe(
       map(items => Array.isArray(items) ? items.map(r => this._normalizarRatificacion(r)) : [])
     );
@@ -213,6 +233,65 @@ export class EvaluacionDocenteService {
     return this._http.put<DocenteRatificacionMateria>(`${this._baseUrl}/reportes/ratificaciones/${id}/modificar`, request).pipe(
       map(r => this._normalizarRatificacion(r))
     );
+  }
+
+  public guardarValidacionRol(request: GuardarValidacionRolRequest, archivoPdf?: File | null): Observable<ValidacionRol> {
+    const formData = new FormData();
+    Object.keys(request).forEach(key => {
+      const val = (request as any)[key];
+      if (val !== undefined && val !== null) {
+        formData.append(key, String(val));
+      }
+    });
+    if (archivoPdf) {
+      formData.append('archivoPdf', archivoPdf, archivoPdf.name);
+    }
+    return this._http.post<ValidacionRol>(`${this._baseUrl}/validaciones-rol`, formData);
+  }
+
+  public obtenerAdjuntoValidacionUrl(nombreArchivo: string): string {
+    return `${this._baseUrl}/validaciones/adjunto-archivo?nombre=${encodeURIComponent(nombreArchivo)}`;
+  }
+
+  public buscarDocentes(query: string = ''): Observable<DocenteBusqueda[]> {
+    const params = new HttpParams().set('q', query);
+    return this._http.get<DocenteBusqueda[]>(`${this._baseUrl}/buscar-docentes`, { params });
+  }
+
+  public asignarDocenteAcefalia(request: AsignarDocenteAcefaliaRequest): Observable<any> {
+    return this._http.post<any>(`${this._baseUrl}/asignar-docente-acefalia`, request);
+  }
+
+  public eliminarAsignacionDirector(
+    gestion: string,
+    sedeCodigo: string,
+    carreraCodigo: string,
+    materiaCodigo: string,
+    grupoCodigo: string
+  ): Observable<void> {
+    const params = new HttpParams()
+      .set('gestion', gestion)
+      .set('sedeCodigo', sedeCodigo)
+      .set('carreraCodigo', carreraCodigo)
+      .set('materiaCodigo', materiaCodigo)
+      .set('grupoCodigo', grupoCodigo);
+    return this._http.delete<void>(`${this._baseUrl}/asignacion-director`, { params });
+  }
+
+  public toggleMateriaProyeccion(request: ToggleMateriaProyeccionRequest): Observable<any> {
+    return this._http.put<any>(`${this._baseUrl}/proyeccion-materia`, request);
+  }
+
+  public validarCarreraMasivo(request: ValidarCarreraRequest): Observable<{ validados: number }> {
+    return this._http.post<{ validados: number }>(`${this._baseUrl}/validaciones/validar-carrera`, request);
+  }
+
+  public obtenerVentanasValidacion(): Observable<ConfiguracionVentanasValidacion> {
+    return this._http.get<ConfiguracionVentanasValidacion>(`${this._baseUrl}/ventanas-validacion`);
+  }
+
+  public actualizarVentanasValidacion(request: Partial<ConfiguracionVentanasValidacion>): Observable<ConfiguracionVentanasValidacion> {
+    return this._http.put<ConfiguracionVentanasValidacion>(`${this._baseUrl}/ventanas-validacion`, request);
   }
 
   // --- Reporte de Cumplimiento Institucional ---

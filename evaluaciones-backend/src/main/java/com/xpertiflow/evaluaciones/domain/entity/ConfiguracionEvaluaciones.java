@@ -77,6 +77,12 @@ public class ConfiguracionEvaluaciones {
     @Column(name = "periodo_evaluacion_docente_abierto", nullable = false)
     private Boolean periodoEvaluacionDocenteAbierto = true;
 
+    @Column(name = "validacion_director_carrera_habilitada", nullable = false)
+    private Boolean validacionDirectorCarreraHabilitada = true;
+
+    @Column(name = "validacion_director_academico_habilitada", nullable = false)
+    private Boolean validacionDirectorAcademicoHabilitada = true;
+
     @Column(name = "actualizado_en", nullable = false)
     private LocalDateTime actualizadoEn;
 

@@ -153,6 +153,37 @@ export interface ReprogramarRangoResponse {
   examenesActualizados: RolExamenResponse[];
 }
 
+export interface MateriaCuotaEstudiante {
+  rolExamenId: string;
+  materiaCodigo: string;
+  materiaNombre: string;
+  grupo: string;
+  docenteNombre?: string;
+  tipoParcial: string;
+  cuotaRequerida: number;
+  habilitado: boolean;
+  estadoFlujo: string;
+}
+
+export interface ConsultaCuotasEstudianteResponse {
+  codigoEstudiante: string;
+  nombreCompleto: string;
+  carrera: string;
+  sede: string;
+  cuotasCanceladas: number;
+  totalCuotas: number;
+  descripcionCuotas: string;
+  habilitadoPrimerParcial: boolean;
+  habilitadoSegundoParcial: boolean;
+  habilitadoExamenFinal: boolean;
+  cuotaRequerida1P: number;
+  cuotaRequerida2P: number;
+  cuotaRequeridaFinal: number;
+  origenDatos: string;
+  fechaConsulta: string;
+  materias: MateriaCuotaEstudiante[];
+}
+
 /**
  * Servicio frontend para gestionar Roles de Examen desde el backend.
  */
@@ -321,5 +352,13 @@ export class RolExamenService {
         return throwError(() => err);
       })
     );
+  }
+
+  /**
+   * Consulta en tiempo real las cuotas canceladas y estado de habilitación de un estudiante.
+   */
+  public consultarCuotasEstudiante(codigo: string): Observable<ConsultaCuotasEstudianteResponse> {
+    const codLimpio = encodeURIComponent(codigo.trim());
+    return this._http.get<ConsultaCuotasEstudianteResponse>(`/api/consulta-estudiante/${codLimpio}/cuotas`);
   }
 }

@@ -46,6 +46,28 @@ public class DocenteRatificacionMateriaDto {
     private int totalEstudiantesMatriculados;
     private BigDecimal estudiantesParticipacionPorcentaje;
 
+    // Campos de Acefalías, Sobrecarga y Observaciones Multinivel
+    private boolean acefala;
+    private Integer semestre;
+    private String syllabusCourseId;
+    private int totalAsignaturasDocente;
+    private boolean tieneSobrecarga;
+    private boolean esAsignacionDirector;
+    private String tipoGrupo;
+    private String planCurricular;
+    private String tipoMateria; // TEORICO, PRACTICO, TEORICO_PRACTICO
+
+    @Builder.Default
+    private boolean materiaHabilitada = true;
+    private boolean esReasignacionMateria;
+    private boolean reasignadaAotraMateria;
+    private String reasignadaDestinoTexto;
+    private String reasignadaOrigenTexto;
+
+    private ValidacionRolDto validacionDirectorCarrera;
+    private ValidacionRolDto validacionDirectorAcademico;
+    private ValidacionRolDto validacionVicerrectorado;
+
     // Compatibility getters & setters for frontend contracts
     @JsonProperty("notaDirector50")
     public BigDecimal getNotaDirector50() {

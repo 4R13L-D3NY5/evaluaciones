@@ -1,6 +1,7 @@
 package com.xpertiflow.evaluaciones.api.controller;
 
 import com.xpertiflow.evaluaciones.api.dto.evaluaciondocente.*;
+import com.xpertiflow.evaluaciones.domain.entity.MateriaAsignacionDirector;
 import com.xpertiflow.evaluaciones.application.evaluaciondocente.EvaluacionDocenteEstudianteService;
 import com.xpertiflow.evaluaciones.application.evaluaciondocente.EvaluacionDocenteService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -8,10 +9,14 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.Resource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
@@ -181,14 +186,100 @@ public class EvaluacionDocenteController {
     }
 
     @GetMapping({"/reportes/ratificaciones", "/reportes/ratificados"})
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','VICERRECTOR','TALENTO_HUMANO')")
-    @Operation(summary = "Reporte de Docentes Ratificados (>=71) y No Ratificados (<=70) por Asignatura/Materia")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','DIRECTOR_CARRERA','VICERRECTOR','TALENTO_HUMANO')")
+    @Operation(summary = "Reporte de Docentes Ratificados (>=71) y No Ratificados (<=70) por Asignatura/Materia, incluyendo Acefalías y Validaciones")
     public ResponseEntity<List<DocenteRatificacionMateriaDto>> listarReporteRatificados(
             @RequestParam String gestion,
             @RequestParam String sedeCodigo,
             @RequestParam(required = false) String carreraCodigo,
             @RequestParam(required = false) String estadoFiltro) {
         return ResponseEntity.ok(evaluacionDocenteReportesService.listarReporteRatificados(gestion, sedeCodigo, carreraCodigo, estadoFiltro));
+    }
+
+    @PostMapping(value = "/validaciones-rol", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','DIRECTOR_CARRERA','VICERRECTOR','TALENTO_HUMANO')")
+    @Operation(summary = "Guardar validación u observación por rol (Director Carrera, Director Académico, Vicerrector) con adjunto PDF opcional")
+    public ResponseEntity<ValidacionRolDto> guardarValidacionRol(
+            @Valid @ModelAttribute GuardarValidacionRolRequestDto dto,
+            @RequestPart(value = "archivoPdf", required = false) MultipartFile archivoPdf,
+            Authentication authentication) {
+        return ResponseEntity.ok(evaluacionDocenteReportesService.guardarValidacionRol(dto, archivoPdf, authentication));
+    }
+
+    @PostMapping("/validaciones/validar-carrera")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','DIRECTOR_CARRERA','VICERRECTOR')")
+    @Operation(summary = "Validar masivamente todas las asignaturas pendientes de una carrera para un rol")
+    public ResponseEntity<java.util.Map<String, Object>> validarCarreraMasivo(
+            @Valid @RequestBody ValidarCarreraRequestDto dto,
+            Authentication authentication) {
+        return ResponseEntity.ok(evaluacionDocenteReportesService.validarCarreraMasivo(dto, authentication));
+    }
+
+    @GetMapping("/buscar-docentes")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','DIRECTOR_CARRERA','VICERRECTOR','TALENTO_HUMANO')")
+    @Operation(summary = "Buscar docentes por C.I. o Nombre para autocompletado en asignaciones y grupos")
+    public ResponseEntity<List<DocenteBusquedaDto>> buscarDocentes(
+            @RequestParam(name = "q", required = false, defaultValue = "") String query) {
+        return ResponseEntity.ok(evaluacionDocenteReportesService.buscarDocentes(query));
+    }
+
+    @PostMapping("/asignar-docente-acefalia")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','DIRECTOR_CARRERA','VICERRECTOR')")
+    @Operation(summary = "Asignar docente a una materia acéfala o crear un nuevo grupo oficial")
+    public ResponseEntity<MateriaAsignacionDirector> asignarDocenteAcefalia(
+            @Valid @RequestBody AsignarDocenteAcefaliaRequestDto dto,
+            Authentication authentication) {
+        return ResponseEntity.ok(evaluacionDocenteReportesService.asignarDocenteAcefalia(dto, authentication));
+    }
+
+    @DeleteMapping("/asignacion-director")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','DIRECTOR_CARRERA','VICERRECTOR')")
+    @Operation(summary = "Eliminar grupo asignado o revertir reasignación creada por el Director")
+    public ResponseEntity<Void> eliminarAsignacionDirector(
+            @RequestParam String gestion,
+            @RequestParam String sedeCodigo,
+            @RequestParam String carreraCodigo,
+            @RequestParam String materiaCodigo,
+            @RequestParam String grupoCodigo,
+            Authentication authentication) {
+        evaluacionDocenteReportesService.eliminarAsignacionDirector(
+                gestion, sedeCodigo, carreraCodigo, materiaCodigo, grupoCodigo, authentication);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/proyeccion-materia")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','DIRECTOR_CARRERA','VICERRECTOR')")
+    @Operation(summary = "Habilitar o deshabilitar una materia en la proyección de la siguiente gestión")
+    public ResponseEntity<com.xpertiflow.evaluaciones.domain.entity.MateriaProyeccionEstado> toggleMateriaProyeccion(
+            @Valid @RequestBody ToggleMateriaProyeccionRequestDto dto,
+            Authentication authentication) {
+        return ResponseEntity.ok(evaluacionDocenteReportesService.toggleMateriaProyeccion(dto, authentication));
+    }
+
+    @GetMapping("/ventanas-validacion")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','DIRECTOR_CARRERA','VICERRECTOR','TALENTO_HUMANO')")
+    @Operation(summary = "Obtener el estado de las ventanas de validación para Directores y Dirección Académica")
+    public ResponseEntity<ConfiguracionVentanasValidacionDto> obtenerVentanasValidacion() {
+        return ResponseEntity.ok(evaluacionDocenteReportesService.obtenerVentanasValidacion());
+    }
+
+    @PutMapping("/ventanas-validacion")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','VICERRECTOR')")
+    @Operation(summary = "Habilitar o deshabilitar ventanas de validación para Directores de Carrera y Dirección Académica")
+    public ResponseEntity<ConfiguracionVentanasValidacionDto> actualizarVentanasValidacion(
+            @RequestBody ConfiguracionVentanasValidacionDto dto,
+            Authentication authentication) {
+        return ResponseEntity.ok(evaluacionDocenteReportesService.actualizarVentanasValidacion(dto, authentication));
+    }
+
+    @GetMapping("/validaciones/adjunto-archivo")
+    @Operation(summary = "Descargar documento PDF adjunto de una observación")
+    public ResponseEntity<Resource> obtenerAdjuntoValidacion(@RequestParam String nombre) {
+        Resource recurso = evaluacionDocenteReportesService.obtenerAdjuntoValidacion(nombre);
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + recurso.getFilename() + "\"")
+                .body(recurso);
     }
 
     @PutMapping({"/reportes/ratificaciones/{id}/modificar", "/ratificacion/{id}"})

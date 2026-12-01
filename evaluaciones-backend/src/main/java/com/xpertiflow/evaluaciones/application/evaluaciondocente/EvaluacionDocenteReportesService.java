@@ -1,28 +1,43 @@
 package com.xpertiflow.evaluaciones.application.evaluaciondocente;
 
 import com.xpertiflow.evaluaciones.api.dto.evaluaciondocente.*;
+import com.xpertiflow.evaluaciones.api.dto.gateway.CourseDto;
+import com.xpertiflow.evaluaciones.config.AppProperties;
 import com.xpertiflow.evaluaciones.domain.entity.*;
 import com.xpertiflow.evaluaciones.domain.repository.AuditoriaUsuarioRepository;
 import com.xpertiflow.evaluaciones.domain.repository.ConfiguracionEvaluacionesRepository;
 import com.xpertiflow.evaluaciones.domain.repository.DocenteRatificacionRepository;
 import com.xpertiflow.evaluaciones.domain.repository.EvaluacionDocenteObservacionTerceroRepository;
 import com.xpertiflow.evaluaciones.domain.repository.EvaluacionDocenteRegistroRepository;
+import com.xpertiflow.evaluaciones.domain.repository.EvaluacionDocenteValidacionRolRepository;
 import com.xpertiflow.evaluaciones.domain.repository.EvaluacionEstudianteRegistroRepository;
 import com.xpertiflow.evaluaciones.domain.repository.EvaluacionEstudianteRespuestaRepository;
 import com.xpertiflow.evaluaciones.domain.repository.EvaluacionInstrumentoRepository;
+import com.xpertiflow.evaluaciones.domain.repository.MateriaAsignacionDirectorRepository;
+import com.xpertiflow.evaluaciones.domain.repository.MateriaProyeccionEstadoRepository;
 import com.xpertiflow.evaluaciones.domain.repository.RolExamenRepository;
 import com.xpertiflow.evaluaciones.domain.repository.UsuarioSistemaRepository;
+import com.xpertiflow.evaluaciones.infrastructure.gateway.UnitepcGatewayClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -40,6 +55,11 @@ public class EvaluacionDocenteReportesService {
     private final EvaluacionEstudianteRespuestaRepository estudianteRespuestaRepository;
     private final EvaluacionDocenteObservacionTerceroRepository observacionTerceroRepository;
     private final EvaluacionInstrumentoRepository instrumentoRepository;
+    private final EvaluacionDocenteValidacionRolRepository validacionRolRepository;
+    private final MateriaAsignacionDirectorRepository asignacionDirectorRepository;
+    private final MateriaProyeccionEstadoRepository materiaProyeccionEstadoRepository;
+    private final UnitepcGatewayClient unitepcGatewayClient;
+    private final AppProperties appProperties;
 
     /**
      * Consulta el estado del período de evaluación docente (abierto o cerrado).
@@ -190,15 +210,608 @@ public class EvaluacionDocenteReportesService {
                         .totalEstudiantesEvaluaron(c.getTotalEstudiantesEvaluaron())
                         .totalEstudiantesMatriculados(c.getTotalEstudiantesMatriculados())
                         .estudiantesParticipacionPorcentaje(c.getEstudiantesParticipacionPorcentaje())
+                        .acefala(false)
                         .build());
+            }
+
+            // Cargar estado de proyección (Habilitada / Deshabilitada) por materia y grupo para la siguiente gestión
+            Map<String, Boolean> proyeccionMap = new HashMap<>();
+            for (MateriaProyeccionEstado pe : materiaProyeccionEstadoRepository
+                    .findByGestionAndSedeCodigoAndCarreraCodigo(gestion, sedeCodigo.trim(), carCod)) {
+                if (pe.getMateriaCodigo() != null) {
+                    String key = pe.getMateriaCodigo().trim().toUpperCase() + "::" + normalizarGrupoProyeccion(pe.getGrupoCodigo());
+                    proyeccionMap.put(key, Boolean.TRUE.equals(pe.getHabilitada()));
+                }
+            }
+
+            // Incorporar asignaciones locales creadas por el Director
+            List<MateriaAsignacionDirector> asignacionesLocales = asignacionDirectorRepository
+                    .findByGestionAndSedeCodigoAndCarreraCodigo(gestion, sedeCodigo.trim(), carCod);
+            Set<String> asignadasKeys = resultado.stream()
+                    .filter(item -> item.getCarreraCodigo().equalsIgnoreCase(carCod))
+                    .map(item -> (item.getMateriaCodigo() + "_" + item.getGrupoCodigo()).toUpperCase())
+                    .collect(Collectors.toSet());
+
+            for (MateriaAsignacionDirector asig : asignacionesLocales) {
+                boolean esReasigMat = Boolean.TRUE.equals(asig.getEsReasignacionMateria());
+                boolean esGrupoAcefalo = (asig.getDocenteCi() == null || asig.getDocenteCi().isBlank())
+                        || "SIN DOCENTE ASIGNADO".equalsIgnoreCase(asig.getDocenteNombre());
+                boolean habMat = estaHabilitadaEnProyeccion(proyeccionMap, asig.getMateriaCodigo(), asig.getGrupoCodigo());
+                String key = (asig.getMateriaCodigo() + "_" + asig.getGrupoCodigo()).toUpperCase();
+                if (!asignadasKeys.contains(key)) {
+                    asignadasKeys.add(key);
+                    String estadoDest = esGrupoAcefalo
+                            ? (habMat ? "ACEFALA" : "DESHABILITADA")
+                            : (esReasigMat && asig.getEstadoRatificacionArrastrado() != null
+                                ? asig.getEstadoRatificacionArrastrado()
+                                : "ASIGNADO_DIRECTOR");
+                    resultado.add(DocenteRatificacionMateriaDto.builder()
+                            .gestion(asig.getGestion())
+                            .sedeCodigo(asig.getSedeCodigo())
+                            .carreraCodigo(asig.getCarreraCodigo())
+                            .materiaCodigo(asig.getMateriaCodigo())
+                            .materiaNombre(asig.getMateriaNombre())
+                            .grupoCodigo(asig.getGrupoCodigo())
+                            .docenteCi(esGrupoAcefalo ? "" : asig.getDocenteCi())
+                            .docenteNombre(esGrupoAcefalo ? "SIN DOCENTE ASIGNADO" : asig.getDocenteNombre())
+                            .semestre(asig.getSemestre())
+                            .syllabusCourseId(asig.getSyllabusCourseId())
+                            .tipoGrupo(asig.getTipoGrupo())
+                            .esAsignacionDirector(true)
+                            .esReasignacionMateria(esReasigMat)
+                            .reasignadaOrigenTexto(esReasigMat && asig.getOrigenMateriaCodigo() != null
+                                    ? "Reasignado desde " + asig.getOrigenMateriaCodigo() + " (" + (asig.getOrigenGrupoCodigo() != null ? asig.getOrigenGrupoCodigo() : "") + ")"
+                                    : null)
+                            .materiaHabilitada(habMat)
+                            .acefala(esGrupoAcefalo && habMat)
+                            .notaDirector(esReasigMat ? asig.getNotaDirectorArrastrada() : null)
+                            .notaEstudiantes(esReasigMat ? asig.getNotaEstudiantesArrastrada() : null)
+                            .notaFinal(esReasigMat ? asig.getNotaFinalArrastrada() : null)
+                            .estadoCalculado(estadoDest)
+                            .estadoDefinitivo(estadoDest)
+                            .build());
+                } else {
+                    // Reasignación sobre un grupo existente: reemplazar docente y conservar notas arrastradas si corresponde
+                    for (DocenteRatificacionMateriaDto existente : resultado) {
+                        if (existente.getCarreraCodigo().equalsIgnoreCase(carCod)
+                                && existente.getMateriaCodigo().equalsIgnoreCase(asig.getMateriaCodigo())
+                                && (existente.getGrupoCodigo() != null ? existente.getGrupoCodigo() : "").equalsIgnoreCase(asig.getGrupoCodigo())) {
+                            existente.setDocenteCi(asig.getDocenteCi());
+                            existente.setDocenteNombre(asig.getDocenteNombre());
+                            existente.setTipoGrupo(asig.getTipoGrupo());
+                            existente.setEsAsignacionDirector(true);
+                            existente.setEsReasignacionMateria(esReasigMat);
+                            existente.setAcefala(false);
+                            existente.setNotaDirector(esReasigMat ? asig.getNotaDirectorArrastrada() : null);
+                            existente.setNotaEstudiantes(esReasigMat ? asig.getNotaEstudiantesArrastrada() : null);
+                            existente.setNotaFinal(esReasigMat ? asig.getNotaFinalArrastrada() : null);
+                            String est = esReasigMat && asig.getEstadoRatificacionArrastrado() != null
+                                    ? asig.getEstadoRatificacionArrastrado()
+                                    : "REASIGNADO";
+                            existente.setEstadoCalculado(est);
+                            existente.setEstadoDefinitivo(est);
+                            if (esReasigMat && asig.getOrigenMateriaCodigo() != null) {
+                                existente.setReasignadaOrigenTexto("Reasignado desde " + asig.getOrigenMateriaCodigo() + " (" + (asig.getOrigenGrupoCodigo() != null ? asig.getOrigenGrupoCodigo() : "") + ")");
+                            }
+                        }
+                    }
+                }
+
+                // Marcar la materia origen para trazabilidad cuando se reasignó a otra materia
+                if (esReasigMat && asig.getOrigenMateriaCodigo() != null) {
+                    String origMat = asig.getOrigenMateriaCodigo().trim();
+                    String origGrp = asig.getOrigenGrupoCodigo() != null ? asig.getOrigenGrupoCodigo().trim() : "";
+                    for (DocenteRatificacionMateriaDto origen : resultado) {
+                        if (origen.getCarreraCodigo().equalsIgnoreCase(carCod)
+                                && origen.getMateriaCodigo().equalsIgnoreCase(origMat)
+                                && (origGrp.isBlank() || (origen.getGrupoCodigo() != null ? origen.getGrupoCodigo().trim() : "").equalsIgnoreCase(origGrp))
+                                && !origen.isEsReasignacionMateria()) {
+                            origen.setReasignadaAotraMateria(true);
+                            origen.setReasignadaDestinoTexto(asig.getMateriaCodigo() + " (" + asig.getGrupoCodigo() + ") - " + asig.getMateriaNombre());
+                        }
+                    }
+                }
+            }
+
+            // Consultar pensum de Gateway para detectar materias acéfalas y enriquecer planCurricular / tipoMateria
+            Map<String, CourseDto> coursesByCode = new HashMap<>();
+            try {
+                String careerId = unitepcGatewayClient.resolveCareerId(sedeCodigo.trim(), carCod);
+                if (careerId != null && !careerId.isBlank()) {
+                    List<CourseDto> courses = unitepcGatewayClient.getCourses(sedeCodigo.trim(), careerId);
+                    if (courses != null) {
+                        for (CourseDto c : courses) {
+                            if (c.getCourseCode() != null && !c.getCourseCode().isBlank()) {
+                                coursesByCode.putIfAbsent(c.getCourseCode().trim().toUpperCase(), c);
+                            }
+                        }
+                        Set<String> materiasConGrupo = resultado.stream()
+                                .filter(item -> item.getCarreraCodigo().equalsIgnoreCase(carCod))
+                                .map(DocenteRatificacionMateriaDto::getMateriaCodigo)
+                                .map(String::toUpperCase)
+                                .collect(Collectors.toSet());
+
+                        for (CourseDto course : courses) {
+                            if (course.getCourseCode() != null && !materiasConGrupo.contains(course.getCourseCode().toUpperCase())) {
+                                materiasConGrupo.add(course.getCourseCode().toUpperCase());
+                                boolean hab = estaHabilitadaEnProyeccion(proyeccionMap, course.getCourseCode(), "SIN_GRUPO");
+                                resultado.add(DocenteRatificacionMateriaDto.builder()
+                                        .gestion(gestion)
+                                        .sedeCodigo(sedeCodigo.trim())
+                                        .carreraCodigo(carCod)
+                                        .materiaCodigo(course.getCourseCode())
+                                        .materiaNombre(course.getCourseName())
+                                        .grupoCodigo("SIN_GRUPO")
+                                        .docenteCi("")
+                                        .docenteNombre("SIN DOCENTE ASIGNADO")
+                                        .semestre(course.getSemester())
+                                        .syllabusCourseId(course.getSyllabusCourseId())
+                                        .planCurricular(course.getPlanCurricular())
+                                        .tipoMateria(resolverTipoMateria(course))
+                                        .materiaHabilitada(hab)
+                                        .acefala(hab) // Solo cuenta como acéfala si está habilitada en proyección
+                                        .notaDirector(BigDecimal.ZERO)
+                                        .notaEstudiantes(BigDecimal.ZERO)
+                                        .notaFinal(BigDecimal.ZERO)
+                                        .estadoCalculado(hab ? "ACEFALA" : "DESHABILITADA")
+                                        .estadoDefinitivo(hab ? "ACEFALA" : "DESHABILITADA")
+                                        .build());
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ex) {
+                log.warn("No se pudo obtener el pensum del Gateway para sede {} carrera {}: {}", sedeCodigo, carCod, ex.getMessage());
+            }
+
+            // Aplicar flag materiaHabilitada y enriquecer planCurricular / tipoMateria / semestre a todas las filas de esta carrera
+            for (DocenteRatificacionMateriaDto item : resultado) {
+                if (item.getCarreraCodigo().equalsIgnoreCase(carCod) && item.getMateriaCodigo() != null) {
+                    String matKey = item.getMateriaCodigo().trim().toUpperCase();
+                    boolean hab = estaHabilitadaEnProyeccion(proyeccionMap, item.getMateriaCodigo(), item.getGrupoCodigo());
+                    item.setMateriaHabilitada(hab);
+                    CourseDto c = coursesByCode.get(matKey);
+                    if (c != null) {
+                        if (item.getPlanCurricular() == null || item.getPlanCurricular().isBlank()) {
+                            item.setPlanCurricular(c.getPlanCurricular());
+                        }
+                        if (item.getTipoMateria() == null || item.getTipoMateria().isBlank()) {
+                            item.setTipoMateria(resolverTipoMateria(c));
+                        }
+                        if (item.getSemestre() == null && c.getSemester() != null) {
+                            item.setSemestre(c.getSemester());
+                        }
+                    }
+                }
             }
         }
 
-        // Ordenar alfabéticamente por docente y materia
-        resultado.sort(Comparator.comparing(DocenteRatificacionMateriaDto::getDocenteNombre)
+        // Calcular asignaturas por docente y sobrecarga (> 2 asignaturas), excluyendo materias origen ya reasignadas
+        Map<String, Long> countPorDocente = resultado.stream()
+                .filter(r -> !r.isAcefala() && !r.isReasignadaAotraMateria() && r.getDocenteCi() != null && !r.getDocenteCi().isBlank())
+                .collect(Collectors.groupingBy(r -> r.getDocenteCi().trim(), Collectors.counting()));
+
+        // Cargar observaciones multinivel por rol
+        List<EvaluacionDocenteValidacionRol> validaciones = validacionRolRepository.findByGestionAndSedeCodigo(gestion, sedeCodigo.trim());
+        Map<String, EvaluacionDocenteValidacionRol> valMap = new HashMap<>();
+        for (EvaluacionDocenteValidacionRol v : validaciones) {
+            String key = generarKeyValidacion(v.getCarreraCodigo(), v.getMateriaCodigo(), v.getGrupoCodigo(), v.getDocenteCi(), v.getNivelRol());
+            valMap.put(key, v);
+        }
+
+        for (DocenteRatificacionMateriaDto r : resultado) {
+            if (!r.isAcefala() && r.getDocenteCi() != null && !r.getDocenteCi().isBlank()) {
+                int totalAsig = countPorDocente.getOrDefault(r.getDocenteCi().trim(), 1L).intValue();
+                r.setTotalAsignaturasDocente(totalAsig);
+                r.setTieneSobrecarga(totalAsig > 2);
+            }
+
+            r.setValidacionDirectorCarrera(mapearValidacion(valMap.get(generarKeyValidacion(r.getCarreraCodigo(), r.getMateriaCodigo(), r.getGrupoCodigo(), r.getDocenteCi(), "DIRECTOR_CARRERA")), "DIRECTOR_CARRERA"));
+            r.setValidacionDirectorAcademico(mapearValidacion(valMap.get(generarKeyValidacion(r.getCarreraCodigo(), r.getMateriaCodigo(), r.getGrupoCodigo(), r.getDocenteCi(), "DIRECTOR_ACADEMICO")), "DIRECTOR_ACADEMICO"));
+            r.setValidacionVicerrectorado(mapearValidacion(valMap.get(generarKeyValidacion(r.getCarreraCodigo(), r.getMateriaCodigo(), r.getGrupoCodigo(), r.getDocenteCi(), "VICERRECTOR_INSTITUCIONAL")), "VICERRECTOR_INSTITUCIONAL"));
+        }
+
+        // Aplicar filtro si se solicitó
+        if (estadoFiltro != null && !estadoFiltro.isBlank() && !"TODOS".equalsIgnoreCase(estadoFiltro)) {
+            String filtroNorm = estadoFiltro.trim().toUpperCase();
+            if ("ACEFALA".equals(filtroNorm)) {
+                resultado = resultado.stream().filter(DocenteRatificacionMateriaDto::isAcefala).collect(Collectors.toList());
+            } else if ("SOBRECARGA".equals(filtroNorm)) {
+                resultado = resultado.stream().filter(DocenteRatificacionMateriaDto::isTieneSobrecarga).collect(Collectors.toList());
+            } else if ("OBSERVADO".equals(filtroNorm)) {
+                resultado = resultado.stream().filter(r ->
+                        (r.getValidacionDirectorCarrera() != null && "OBSERVADO".equalsIgnoreCase(r.getValidacionDirectorCarrera().getEstado())) ||
+                        (r.getValidacionDirectorAcademico() != null && "OBSERVADO".equalsIgnoreCase(r.getValidacionDirectorAcademico().getEstado())) ||
+                        (r.getValidacionVicerrectorado() != null && "OBSERVADO".equalsIgnoreCase(r.getValidacionVicerrectorado().getEstado()))
+                ).collect(Collectors.toList());
+            } else if ("OBSERVADO_DIRECTOR".equals(filtroNorm)) {
+                resultado = resultado.stream().filter(r -> r.getValidacionDirectorCarrera() != null && "OBSERVADO".equalsIgnoreCase(r.getValidacionDirectorCarrera().getEstado())).collect(Collectors.toList());
+            } else if ("OBSERVADO_ACADEMICO".equals(filtroNorm)) {
+                resultado = resultado.stream().filter(r -> r.getValidacionDirectorAcademico() != null && "OBSERVADO".equalsIgnoreCase(r.getValidacionDirectorAcademico().getEstado())).collect(Collectors.toList());
+            } else if ("OBSERVADO_VICERRECTORADO".equals(filtroNorm)) {
+                resultado = resultado.stream().filter(r -> r.getValidacionVicerrectorado() != null && "OBSERVADO".equalsIgnoreCase(r.getValidacionVicerrectorado().getEstado())).collect(Collectors.toList());
+            } else if ("RATIFICADO".equals(filtroNorm) || "NO_RATIFICADO".equals(filtroNorm)) {
+                resultado = resultado.stream().filter(r -> !r.isAcefala() && filtroNorm.equalsIgnoreCase(r.getEstadoDefinitivo())).collect(Collectors.toList());
+            }
+        }
+
+        // Ordenar: asignadas alfabéticamente por docente, luego acéfalas por semestre y nombre
+        resultado.sort(Comparator.comparing(DocenteRatificacionMateriaDto::isAcefala)
+                .thenComparing(DocenteRatificacionMateriaDto::getDocenteNombre)
+                .thenComparing(DocenteRatificacionMateriaDto::getSemestre, Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(DocenteRatificacionMateriaDto::getMateriaNombre));
 
         return resultado;
+    }
+
+    private String resolverTipoMateria(CourseDto c) {
+        if (c == null) return null;
+        int t = c.getTheoryHours() != null ? c.getTheoryHours() : 0;
+        int p = c.getPracticeHours() != null ? c.getPracticeHours() : 0;
+        if (t > 0 && p > 0) return "TEORICO_PRACTICO";
+        if (p > 0) return "PRACTICO";
+        if (t > 0) return "TEORICO";
+        return null;
+    }
+
+    private String generarKeyValidacion(String car, String mat, String grp, String ci, String nivel) {
+        return String.format("%s|%s|%s|%s|%s",
+                car != null ? car.trim().toUpperCase() : "",
+                mat != null ? mat.trim().toUpperCase() : "",
+                grp != null ? grp.trim().toUpperCase() : "",
+                ci != null ? ci.trim().toUpperCase() : "",
+                nivel != null ? nivel.trim().toUpperCase() : "");
+    }
+
+    private ValidacionRolDto mapearValidacion(EvaluacionDocenteValidacionRol v, String nivelRol) {
+        if (v == null) {
+            return ValidacionRolDto.builder()
+                    .nivelRol(nivelRol)
+                    .estado("PENDIENTE")
+                    .observacion(null)
+                    .build();
+        }
+        return ValidacionRolDto.builder()
+                .id(v.getId())
+                .nivelRol(v.getNivelRol())
+                .estado(v.getEstado() != null ? v.getEstado() : "PENDIENTE")
+                .observacion(v.getObservacion())
+                .adjuntoPdfNombre(v.getAdjuntoPdfNombre())
+                .adjuntoPdfUrl(v.getAdjuntoPdfUrl())
+                .adjuntoPdfTamanoBytes(v.getAdjuntoPdfTamanoBytes())
+                .usuarioNombre(v.getUsuarioNombre())
+                .actualizadoEn(v.getActualizadoEn())
+                .build();
+    }
+
+    @Transactional
+    public ValidacionRolDto guardarValidacionRol(
+            GuardarValidacionRolRequestDto dto, MultipartFile archivoPdf, Authentication authentication) {
+
+        if (authentication == null) {
+            throw new AccessDeniedException("Usuario no autenticado");
+        }
+
+        ConfiguracionEvaluaciones config = configuracionEvaluacionesRepository.findById((short) 1).orElse(null);
+        String nivel = dto.getNivelRol().trim().toUpperCase();
+
+        if ("DIRECTOR_CARRERA".equals(nivel)) {
+            if (config != null && !Boolean.TRUE.equals(config.getValidacionDirectorCarreraHabilitada())) {
+                throw new IllegalStateException("La ventana de validación para Directores de Carrera se encuentra cerrada.");
+            }
+        } else if ("DIRECTOR_ACADEMICO".equals(nivel)) {
+            if (config != null && !Boolean.TRUE.equals(config.getValidacionDirectorAcademicoHabilitada())) {
+                throw new IllegalStateException("La ventana de validación para Dirección Académica se encuentra cerrada.");
+            }
+        }
+
+        String adjuntoNombre = null;
+        String adjuntoUrl = null;
+        Long adjuntoBytes = null;
+
+        if (archivoPdf != null && !archivoPdf.isEmpty()) {
+            String original = archivoPdf.getOriginalFilename() != null ? archivoPdf.getOriginalFilename() : "documento.pdf";
+            if (!original.toLowerCase().endsWith(".pdf")) {
+                throw new IllegalArgumentException("El archivo adjunto debe ser un documento PDF.");
+            }
+            try {
+                String subDir = "evaluacion-docente/validaciones";
+                Path storageDir = Path.of(appProperties.getStorage().getBasePath(), subDir);
+                Files.createDirectories(storageDir);
+
+                String safeName = UUID.randomUUID().toString() + "_" + original.replaceAll("[^a-zA-Z0-9.-]", "_");
+                Path destino = storageDir.resolve(safeName);
+                Files.copy(archivoPdf.getInputStream(), destino, StandardCopyOption.REPLACE_EXISTING);
+
+                adjuntoNombre = original;
+                adjuntoUrl = "/api/evaluacion-docente/validaciones/adjunto-archivo?nombre=" + safeName;
+                adjuntoBytes = archivoPdf.getSize();
+            } catch (IOException e) {
+                log.error("Error al guardar archivo PDF de validación: {}", e.getMessage(), e);
+                throw new RuntimeException("Error al guardar el archivo adjunto: " + e.getMessage());
+            }
+        }
+
+        UsuarioSistema usuarioAuth = usuarioRepository.findByUsuarioIgnoreCase(authentication.getName()).orElse(null);
+        String usuarioNombre = usuarioAuth != null ? usuarioAuth.getNombreCompleto() : authentication.getName();
+
+        EvaluacionDocenteValidacionRol entidad = validacionRolRepository
+                .findByGestionAndSedeCodigoAndCarreraCodigoAndMateriaCodigoAndGrupoCodigoAndDocenteCiAndNivelRol(
+                        dto.getGestion(), dto.getSedeCodigo(), dto.getCarreraCodigo(),
+                        dto.getMateriaCodigo(), dto.getGrupoCodigo() != null ? dto.getGrupoCodigo() : "",
+                        dto.getDocenteCi() != null ? dto.getDocenteCi() : "", nivel)
+                .orElseGet(() -> EvaluacionDocenteValidacionRol.builder()
+                        .gestion(dto.getGestion())
+                        .sedeCodigo(dto.getSedeCodigo())
+                        .carreraCodigo(dto.getCarreraCodigo())
+                        .materiaCodigo(dto.getMateriaCodigo())
+                        .materiaNombre(dto.getMateriaNombre())
+                        .grupoCodigo(dto.getGrupoCodigo() != null ? dto.getGrupoCodigo() : "")
+                        .docenteCi(dto.getDocenteCi() != null ? dto.getDocenteCi() : "")
+                        .docenteNombre(dto.getDocenteNombre() != null ? dto.getDocenteNombre() : "")
+                        .nivelRol(nivel)
+                        .build());
+
+        entidad.setEstado(dto.getEstado().trim().toUpperCase());
+        entidad.setObservacion(dto.getObservacion());
+        if (adjuntoNombre != null) {
+            entidad.setAdjuntoPdfNombre(adjuntoNombre);
+            entidad.setAdjuntoPdfUrl(adjuntoUrl);
+            entidad.setAdjuntoPdfTamanoBytes(adjuntoBytes);
+        }
+        entidad.setUsuarioId(usuarioAuth != null ? usuarioAuth.getId() : null);
+        entidad.setUsuarioNombre(usuarioNombre);
+
+        EvaluacionDocenteValidacionRol guardado = validacionRolRepository.save(entidad);
+        return mapearValidacion(guardado, nivel);
+    }
+
+    @Transactional
+    public Map<String, Object> validarCarreraMasivo(
+            ValidarCarreraRequestDto dto, Authentication authentication) {
+
+        if (authentication == null) {
+            throw new AccessDeniedException("Usuario no autenticado");
+        }
+
+        ConfiguracionEvaluaciones config = configuracionEvaluacionesRepository.findById((short) 1).orElse(null);
+        String nivel = dto.getNivelRol().trim().toUpperCase();
+
+        if ("DIRECTOR_CARRERA".equals(nivel)) {
+            if (config != null && !Boolean.TRUE.equals(config.getValidacionDirectorCarreraHabilitada())) {
+                throw new IllegalStateException("La ventana de validación para Directores de Carrera se encuentra cerrada.");
+            }
+        } else if ("DIRECTOR_ACADEMICO".equals(nivel)) {
+            if (config != null && !Boolean.TRUE.equals(config.getValidacionDirectorAcademicoHabilitada())) {
+                throw new IllegalStateException("La ventana de validación para Dirección Académica se encuentra cerrada.");
+            }
+        }
+
+        UsuarioSistema usuarioAuth = usuarioRepository.findByUsuarioIgnoreCase(authentication.getName()).orElse(null);
+        String usuarioNombre = usuarioAuth != null ? usuarioAuth.getNombreCompleto() : authentication.getName();
+        int validados = 0;
+
+        for (ValidarCarreraRequestDto.ItemValidarDto item : dto.getItems()) {
+            String grp = item.getGrupoCodigo() != null ? item.getGrupoCodigo() : "";
+            String ci = item.getDocenteCi() != null ? item.getDocenteCi() : "";
+
+            EvaluacionDocenteValidacionRol existente = validacionRolRepository
+                    .findByGestionAndSedeCodigoAndCarreraCodigoAndMateriaCodigoAndGrupoCodigoAndDocenteCiAndNivelRol(
+                            dto.getGestion(), dto.getSedeCodigo(), dto.getCarreraCodigo(),
+                            item.getMateriaCodigo(), grp, ci, nivel)
+                    .orElse(null);
+
+            if (existente != null && "OBSERVADO".equalsIgnoreCase(existente.getEstado())) {
+                continue; // Respetar observaciones existentes
+            }
+            if (existente != null && "VALIDADO".equalsIgnoreCase(existente.getEstado())) {
+                continue; // Ya validado previamente
+            }
+
+            EvaluacionDocenteValidacionRol entidad = existente != null ? existente : EvaluacionDocenteValidacionRol.builder()
+                    .gestion(dto.getGestion())
+                    .sedeCodigo(dto.getSedeCodigo())
+                    .carreraCodigo(dto.getCarreraCodigo())
+                    .materiaCodigo(item.getMateriaCodigo())
+                    .materiaNombre(item.getMateriaNombre() != null ? item.getMateriaNombre() : item.getMateriaCodigo())
+                    .grupoCodigo(grp)
+                    .docenteCi(ci)
+                    .docenteNombre(item.getDocenteNombre() != null ? item.getDocenteNombre() : "")
+                    .nivelRol(nivel)
+                    .build();
+
+            entidad.setEstado("VALIDADO");
+            entidad.setUsuarioId(usuarioAuth != null ? usuarioAuth.getId() : null);
+            entidad.setUsuarioNombre(usuarioNombre);
+            validacionRolRepository.save(entidad);
+            validados++;
+        }
+
+        return Map.of("validados", validados);
+    }
+
+    @Transactional(readOnly = true)
+    public List<DocenteBusquedaDto> buscarDocentes(String query) {
+        String q = query != null ? query.trim() : "";
+        org.springframework.data.domain.Pageable limit = org.springframework.data.domain.PageRequest.of(0, 30);
+        return usuarioRepository.buscarDocentesActivos(q, limit).stream()
+                .map(u -> DocenteBusquedaDto.builder()
+                        .ci(u.getCi())
+                        .nombreCompleto(u.getNombreCompleto())
+                        .correo(u.getCorreo())
+                        .build())
+                .collect(Collectors.toList());
+    }
+
+    @Transactional
+    public MateriaAsignacionDirector asignarDocenteAcefalia(
+            AsignarDocenteAcefaliaRequestDto dto, Authentication authentication) {
+
+        if (authentication == null) {
+            throw new AccessDeniedException("Usuario no autenticado");
+        }
+
+        MateriaAsignacionDirector asig = asignacionDirectorRepository
+                .findByGestionAndSedeCodigoAndCarreraCodigoAndMateriaCodigoAndGrupoCodigo(
+                        dto.getGestion(), dto.getSedeCodigo(), dto.getCarreraCodigo(),
+                        dto.getMateriaCodigo(), dto.getGrupoCodigo())
+                .orElseGet(() -> MateriaAsignacionDirector.builder()
+                        .gestion(dto.getGestion())
+                        .sedeCodigo(dto.getSedeCodigo())
+                        .carreraCodigo(dto.getCarreraCodigo())
+                        .materiaCodigo(dto.getMateriaCodigo())
+                        .materiaNombre(dto.getMateriaNombre())
+                        .semestre(dto.getSemestre() != null ? dto.getSemestre() : 1)
+                        .syllabusCourseId(dto.getSyllabusCourseId())
+                        .grupoCodigo(dto.getGrupoCodigo())
+                        .tipoGrupo(dto.getTipoGrupo() != null ? dto.getTipoGrupo() : "TA")
+                        .esGrupoNuevo(Boolean.TRUE.equals(dto.getEsGrupoNuevo()))
+                        .build());
+
+        String ciLimpio = dto.getDocenteCi() != null ? dto.getDocenteCi().trim() : "";
+        String nomLimpio = dto.getDocenteNombre() != null ? dto.getDocenteNombre().trim() : "";
+        if (ciLimpio.isBlank() || nomLimpio.isBlank()) {
+            ciLimpio = "";
+            nomLimpio = "SIN DOCENTE ASIGNADO";
+        }
+        asig.setDocenteCi(ciLimpio);
+        asig.setDocenteNombre(nomLimpio);
+        asig.setTipoGrupo(dto.getTipoGrupo() != null ? dto.getTipoGrupo() : asig.getTipoGrupo());
+        asig.setEsGrupoNuevo(Boolean.TRUE.equals(dto.getEsGrupoNuevo()));
+        asig.setEsReasignacionMateria(Boolean.TRUE.equals(dto.getEsReasignacionMateria()));
+        asig.setOrigenMateriaCodigo(dto.getOrigenMateriaCodigo());
+        asig.setOrigenMateriaNombre(dto.getOrigenMateriaNombre());
+        asig.setOrigenGrupoCodigo(dto.getOrigenGrupoCodigo());
+        asig.setNotaDirectorArrastrada(dto.getNotaDirectorArrastrada());
+        asig.setNotaEstudiantesArrastrada(dto.getNotaEstudiantesArrastrada());
+        asig.setNotaFinalArrastrada(dto.getNotaFinalArrastrada());
+        asig.setEstadoRatificacionArrastrado(dto.getEstadoRatificacionArrastrado());
+        asig.setUsuarioCreador(authentication.getName());
+
+        MateriaAsignacionDirector saved = asignacionDirectorRepository.save(asig);
+
+        // Si es reasignación de materia, deshabilitamos la materia/grupo origen en proyección y habilitamos el destino
+        if (Boolean.TRUE.equals(dto.getEsReasignacionMateria()) && dto.getOrigenMateriaCodigo() != null && !dto.getOrigenMateriaCodigo().isBlank()) {
+            guardarEstadoProyeccion(dto.getGestion(), dto.getSedeCodigo(), dto.getCarreraCodigo(),
+                    dto.getOrigenMateriaCodigo().trim(), dto.getOrigenGrupoCodigo(), dto.getOrigenMateriaNombre(), false, authentication.getName());
+            guardarEstadoProyeccion(dto.getGestion(), dto.getSedeCodigo(), dto.getCarreraCodigo(),
+                    dto.getMateriaCodigo().trim(), dto.getGrupoCodigo(), dto.getMateriaNombre(), true, authentication.getName());
+        }
+
+        return saved;
+    }
+
+    @Transactional
+    public MateriaProyeccionEstado toggleMateriaProyeccion(
+            ToggleMateriaProyeccionRequestDto dto, Authentication authentication) {
+        if (authentication == null) {
+            throw new AccessDeniedException("Usuario no autenticado");
+        }
+        return guardarEstadoProyeccion(
+                dto.getGestion(), dto.getSedeCodigo(), dto.getCarreraCodigo(),
+                dto.getMateriaCodigo().trim(), dto.getGrupoCodigo(), dto.getMateriaNombre(),
+                Boolean.TRUE.equals(dto.getHabilitada()), authentication.getName());
+    }
+
+    private MateriaProyeccionEstado guardarEstadoProyeccion(
+            String gestion, String sedeCodigo, String carreraCodigo,
+            String materiaCodigo, String grupoCodigo, String materiaNombre, boolean habilitada, String usuario) {
+        String grupoNorm = normalizarGrupoProyeccion(grupoCodigo);
+        MateriaProyeccionEstado estado = materiaProyeccionEstadoRepository
+                .findByGestionAndSedeCodigoAndCarreraCodigoAndMateriaCodigoAndGrupoCodigo(
+                        gestion, sedeCodigo.trim(), carreraCodigo.trim(), materiaCodigo, grupoNorm)
+                .orElseGet(() -> MateriaProyeccionEstado.builder()
+                        .gestion(gestion)
+                        .sedeCodigo(sedeCodigo.trim())
+                        .carreraCodigo(carreraCodigo.trim())
+                        .materiaCodigo(materiaCodigo)
+                        .grupoCodigo(grupoNorm)
+                        .materiaNombre(materiaNombre)
+                        .build());
+        if (materiaNombre != null && !materiaNombre.isBlank()) {
+            estado.setMateriaNombre(materiaNombre);
+        }
+        estado.setHabilitada(habilitada);
+        estado.setUsuarioActualizador(usuario);
+        return materiaProyeccionEstadoRepository.save(estado);
+    }
+
+    private String normalizarGrupoProyeccion(String grupoCodigo) {
+        if (grupoCodigo == null) return "";
+        String norm = grupoCodigo.trim().toUpperCase();
+        return "SIN_GRUPO".equals(norm) ? "" : norm;
+    }
+
+    private boolean estaHabilitadaEnProyeccion(Map<String, Boolean> proyeccionMap, String materiaCodigo, String grupoCodigo) {
+        if (materiaCodigo == null || materiaCodigo.isBlank()) return true;
+        String matKey = materiaCodigo.trim().toUpperCase();
+        String grupoKey = matKey + "::" + normalizarGrupoProyeccion(grupoCodigo);
+        if (proyeccionMap.containsKey(grupoKey)) {
+            return proyeccionMap.get(grupoKey);
+        }
+        return proyeccionMap.getOrDefault(matKey + "::", true);
+    }
+
+    @Transactional
+    public void eliminarAsignacionDirector(
+            String gestion, String sedeCodigo, String carreraCodigo,
+            String materiaCodigo, String grupoCodigo, Authentication authentication) {
+
+        if (authentication == null) {
+            throw new AccessDeniedException("Usuario no autenticado");
+        }
+
+        MateriaAsignacionDirector asig = asignacionDirectorRepository
+                .findByGestionAndSedeCodigoAndCarreraCodigoAndMateriaCodigoAndGrupoCodigo(
+                        gestion, sedeCodigo, carreraCodigo, materiaCodigo, grupoCodigo)
+                .orElseThrow(() -> new IllegalArgumentException("No se encontró el grupo o asignación del Director para eliminar."));
+
+        asignacionDirectorRepository.delete(asig);
+    }
+
+    @Transactional(readOnly = true)
+    public ConfiguracionVentanasValidacionDto obtenerVentanasValidacion() {
+        ConfiguracionEvaluaciones config = configuracionEvaluacionesRepository.findById((short) 1).orElse(null);
+        return ConfiguracionVentanasValidacionDto.builder()
+                .validacionDirectorCarreraHabilitada(config != null && Boolean.TRUE.equals(config.getValidacionDirectorCarreraHabilitada()))
+                .validacionDirectorAcademicoHabilitada(config != null && Boolean.TRUE.equals(config.getValidacionDirectorAcademicoHabilitada()))
+                .periodoEvaluacionDocenteAbierto(config != null && Boolean.TRUE.equals(config.getPeriodoEvaluacionDocenteAbierto()))
+                .build();
+    }
+
+    @Transactional
+    public ConfiguracionVentanasValidacionDto actualizarVentanasValidacion(
+            ConfiguracionVentanasValidacionDto dto, Authentication authentication) {
+
+        if (authentication == null) {
+            throw new AccessDeniedException("Usuario no autenticado");
+        }
+        ConfiguracionEvaluaciones config = configuracionEvaluacionesRepository.findById((short) 1)
+                .orElseThrow(() -> new IllegalStateException("Configuración no encontrada"));
+
+        if (dto.getValidacionDirectorCarreraHabilitada() != null) {
+            config.setValidacionDirectorCarreraHabilitada(dto.getValidacionDirectorCarreraHabilitada());
+        }
+        if (dto.getValidacionDirectorAcademicoHabilitada() != null) {
+            config.setValidacionDirectorAcademicoHabilitada(dto.getValidacionDirectorAcademicoHabilitada());
+        }
+        if (dto.getPeriodoEvaluacionDocenteAbierto() != null) {
+            config.setPeriodoEvaluacionDocenteAbierto(dto.getPeriodoEvaluacionDocenteAbierto());
+        }
+        config.setActualizadoEn(LocalDateTime.now());
+        config.setActualizadoPor(authentication.getName());
+        configuracionEvaluacionesRepository.save(config);
+
+        return obtenerVentanasValidacion();
+    }
+
+    public Resource obtenerAdjuntoValidacion(String nombre) {
+        String safeName = Paths.get(nombre).getFileName().toString();
+        Path destino = Path.of(appProperties.getStorage().getBasePath(), "evaluacion-docente", "validaciones", safeName);
+        if (!Files.exists(destino)) {
+            throw new IllegalArgumentException("Archivo no encontrado: " + safeName);
+        }
+        return new FileSystemResource(destino.toFile());
     }
 
     /**
@@ -464,6 +1077,29 @@ public class EvaluacionDocenteReportesService {
         String grpCod = regDir != null ? regDir.getGrupoCodigo() : (consolidadoMateria != null ? consolidadoMateria.getGrupoCodigo() : "");
         String directorNombre = resolverDirectorCarreraNombre(sedeCodigo, carreraCodigo, regDir);
 
+        // Cargar validaciones multinivel (Dir. Carrera, Dir. Académico, Vicerrectorado) con PDF adjunto
+        String grpFinal = grpCod != null ? grpCod.trim() : "";
+        List<EvaluacionDocenteValidacionRol> validacionesMateria = validacionRolRepository
+                .findByGestionAndSedeCodigo(gActual, sedeCodigo != null ? sedeCodigo.trim() : "").stream()
+                .filter(v -> v.getCarreraCodigo() != null && v.getCarreraCodigo().trim().equalsIgnoreCase(carreraCodigo.trim()))
+                .filter(v -> v.getMateriaCodigo() != null && v.getMateriaCodigo().trim().equalsIgnoreCase(matCod))
+                .filter(v -> grpFinal.isBlank() || v.getGrupoCodigo() == null || v.getGrupoCodigo().isBlank()
+                        || v.getGrupoCodigo().trim().equalsIgnoreCase(grpFinal))
+                .filter(v -> (!docCi.isBlank() && v.getDocenteCi() != null && v.getDocenteCi().trim().equalsIgnoreCase(docCi))
+                        || (!docNom.isBlank() && v.getDocenteNombre() != null && v.getDocenteNombre().trim().equalsIgnoreCase(docNom)))
+                .toList();
+
+        List<ValidacionRolDto> validacionesRolesDtos = new ArrayList<>();
+        for (String nivel : List.of("DIRECTOR_CARRERA", "DIRECTOR_ACADEMICO", "VICERRECTOR_INSTITUCIONAL")) {
+            EvaluacionDocenteValidacionRol encontrada = validacionesMateria.stream()
+                    .filter(v -> nivel.equalsIgnoreCase(v.getNivelRol()))
+                    .findFirst()
+                    .orElse(null);
+            if (encontrada != null) {
+                validacionesRolesDtos.add(mapearValidacion(encontrada, nivel));
+            }
+        }
+
         return FichaOficialMateriaDocenteDto.builder()
                 .gestion(gActual)
                 .sedeCodigo(sedeCodigo)
@@ -503,6 +1139,7 @@ public class EvaluacionDocenteReportesService {
                 .ratificacionModificadoPor(modificadoPor)
                 .ratificacionMotivo(motivoModificacion)
                 .observacionesTerceros(obsDtos)
+                .validacionesRoles(validacionesRolesDtos)
                 .firmantesOficiales(firmantes)
                 .build();
     }

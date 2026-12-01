@@ -1,5 +1,6 @@
 package com.xpertiflow.evaluaciones.api.controller;
 
+import com.xpertiflow.evaluaciones.api.dto.consulta.ConsultaCuotasEstudianteResponseDto;
 import com.xpertiflow.evaluaciones.api.dto.consulta.ConsultaEstudianteEvaluacionDto;
 import com.xpertiflow.evaluaciones.api.dto.consulta.ConsultaGrupoNotasResponseDto;
 import com.xpertiflow.evaluaciones.application.ConsultaEstudianteService;
@@ -11,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
@@ -47,6 +49,14 @@ public class ConsultaEstudianteController {
             @PathVariable @Parameter(description = "Identificador único de la evaluación (rolExamenId)") String rolExamenId) {
 
         return ResponseEntity.ok(service.consultarDetalleEvaluacionEstudiante(matricula, rolExamenId));
+    }
+
+    @GetMapping("/api/consulta-estudiante/{codigoEstudiante}/cuotas")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA', 'RESPONSABLE_EVALUACIONES', 'PERSONAL_EVALUACIONES')")
+    @Operation(summary = "Consultar en tiempo real las cuotas canceladas y estado de habilitación de un estudiante")
+    public ResponseEntity<ConsultaCuotasEstudianteResponseDto> consultarCuotasEstudiante(
+            @PathVariable @Parameter(description = "Código o matrícula oficial del estudiante") String codigoEstudiante) {
+        return ResponseEntity.ok(service.consultarCuotasEstudiante(codigoEstudiante));
     }
 
     // =========================================================================

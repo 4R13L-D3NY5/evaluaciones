@@ -3,12 +3,16 @@ package com.xpertiflow.evaluaciones.application;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.xpertiflow.evaluaciones.api.dto.ConfiguracionEvaluacionesDto;
+import com.xpertiflow.evaluaciones.api.dto.ConfiguracionParcialDto;
 import com.xpertiflow.evaluaciones.api.dto.consulta.*;
+import com.xpertiflow.evaluaciones.api.dto.gateway.StudentItemDto;
 import com.xpertiflow.evaluaciones.domain.entity.*;
 import com.xpertiflow.evaluaciones.domain.enums.EstadoFlujo;
 import com.xpertiflow.evaluaciones.domain.enums.ModalidadExamen;
 import com.xpertiflow.evaluaciones.domain.enums.TipoParcial;
 import com.xpertiflow.evaluaciones.domain.repository.*;
+import com.xpertiflow.evaluaciones.infrastructure.gateway.UnitepcGatewayClient;
 import com.xpertiflow.evaluaciones.security.BancoCifradoService;
 import com.xpertiflow.evaluaciones.security.BancoEncryptedPayload;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -38,6 +43,8 @@ public class ConsultaEstudianteService {
     private final PoliticaTiempoEvaluacionesService politicaTiempoService;
     private final BancoCifradoService cifradoService;
     private final ObjectMapper objectMapper;
+    private final UnitepcGatewayClient unitepcGatewayClient;
+    private final ConfiguracionEvaluacionesService configuracionEvaluacionesService;
 
     /**
      * Consulta todas las evaluaciones a las que pertenece un estudiante por su matrícula.
@@ -630,5 +637,209 @@ public class ConsultaEstudianteService {
         if (v.contains("2") || v.contains("SEGUNDO")) return TipoParcial.SEGUNDA_INSTANCIA;
         if (v.contains("FIN")) return TipoParcial.FINAL;
         return null;
+    }
+
+    /**
+     * Consulta en tiempo real las cuotas canceladas de un estudiante, su estado de habilitación
+     * para las evaluaciones y las materias inscritas en el sistema.
+     */
+    @Transactional(readOnly = true)
+    public ConsultaCuotasEstudianteResponseDto consultarCuotasEstudiante(String codigoEstudiante) {
+        if (codigoEstudiante == null || codigoEstudiante.isBlank()) {
+            throw new IllegalArgumentException("El código de estudiante es obligatorio.");
+        }
+        String codigoLimpio = codigoEstudiante.trim();
+
+        // 1. Buscar al estudiante en los mapeos oficiales del sistema
+        List<MapeoEstudianteVariante> mapeos = mapeoRepository.findByCodigoEstudianteOrderByCreadoEnDesc(codigoLimpio);
+
+        // 2. Si no está en mapeos, buscar en notas docentes o intentos virtuales
+        Set<String> rolesIds = new LinkedHashSet<>();
+        mapeos.forEach(m -> rolesIds.add(m.getRolExamenId()));
+
+        if (rolesIds.isEmpty()) {
+            notaDocenteRepository.findByCodigoEstudianteOrderByGuardadoEnDesc(codigoLimpio)
+                    .forEach(n -> rolesIds.add(n.getRolExamenId()));
+            intentoVirtualRepository.findByCodigoEstudianteOrderByCreadoEnDesc(codigoLimpio)
+                    .forEach(i -> salaVirtualRepository.findById(i.getSalaId()).ifPresent(s -> rolesIds.add(s.getRolExamenId())));
+        }
+
+        List<RolExamen> roles = new ArrayList<>();
+        for (String rid : rolesIds) {
+            rolExamenRepository.findById(rid).ifPresent(roles::add);
+        }
+
+        // Si aún no hay roles, buscar en snapshots de roles existentes
+        if (roles.isEmpty()) {
+            roles = rolExamenRepository.findAll().stream()
+                    .filter(r -> r.getSnapshotEntregaEstudiantesJson() != null && r.getSnapshotEntregaEstudiantesJson().contains(codigoLimpio))
+                    .toList();
+        }
+
+        if (roles.isEmpty() && mapeos.isEmpty()) {
+            throw new IllegalArgumentException("No se encontró al estudiante con código " + codigoLimpio + " en las nóminas ni roles del sistema.");
+        }
+
+        // 3. Determinar Nombre Completo, Carrera y Sede
+        String nombreCompleto = "Estudiante " + codigoLimpio;
+        String carrera = "Sin carrera registrada";
+        String sede = "Sin sede registrada";
+
+        if (!mapeos.isEmpty()) {
+            MapeoEstudianteVariante m = mapeos.get(0);
+            nombreCompleto = nombreCompleto(m);
+        }
+        if (!roles.isEmpty()) {
+            RolExamen r = roles.get(0);
+            carrera = r.getCarreraNombre() != null ? r.getCarreraNombre() : carrera;
+            sede = r.getSedeNombre() != null ? r.getSedeNombre() : sede;
+        }
+
+        // 4. Obtener las cuotas canceladas (Primero en vivo desde el Gateway del SEA, luego snapshot defensivo)
+        Integer paidInstallments = null;
+        Integer totalInstallments = 5;
+        String origen = "REGISTRO_EVALUACIONES";
+
+        // Probar grupos en el Gateway del SEA
+        if (unitepcGatewayClient != null) {
+            for (RolExamen r : roles) {
+                String seaGroupId = r.getSeaGroupId();
+                if (seaGroupId != null && !seaGroupId.isBlank() && !seaGroupId.startsWith("ROL-")) {
+                    try {
+                        List<StudentItemDto> students = unitepcGatewayClient.getStudentsByGroup(seaGroupId);
+                        if (students != null) {
+                            for (StudentItemDto s : students) {
+                                if (codigoLimpio.equalsIgnoreCase(s.getStudentCode())) {
+                                    paidInstallments = s.getPaidInstallments() != null ? s.getPaidInstallments() : 0;
+                                    totalInstallments = s.getTotalInstallments() != null ? s.getTotalInstallments() : 5;
+                                    origen = "GATEWAY_SEA_EN_VIVO";
+                                    if (s.getFullName() != null && !s.getFullName().isBlank()) {
+                                        nombreCompleto = s.getFullName();
+                                    }
+                                    break;
+                                }
+                            }
+                        }
+                    } catch (Exception ex) {
+                        log.warn("Fallo temporal al consultar cuotas en vivo en Gateway SEA para grupo {}: {}", seaGroupId, ex.getMessage());
+                    }
+                }
+                if (paidInstallments != null) break;
+            }
+        }
+
+        // Si no se obtuvo de Gateway en vivo, recurrir a los snapshots locales
+        if (paidInstallments == null) {
+            for (RolExamen r : roles) {
+                String snapshotJson = r.getSnapshotEntregaEstudiantesJson();
+                if (snapshotJson != null && snapshotJson.contains(codigoLimpio)) {
+                    try {
+                        JsonNode root = objectMapper.readTree(snapshotJson);
+                        JsonNode estudiantesNode = root.has("estudiantes") ? root.get("estudiantes") : root;
+                        if (estudiantesNode.isArray()) {
+                            for (JsonNode nodo : estudiantesNode) {
+                                if (codigoLimpio.equalsIgnoreCase(nodo.path("studentCode").asText())) {
+                                    paidInstallments = nodo.path("paidInstallments").asInt(0);
+                                    totalInstallments = nodo.has("totalInstallments") ? nodo.path("totalInstallments").asInt(5) : 5;
+                                    if (nodo.has("fullName") && !nodo.path("fullName").asText().isBlank()) {
+                                        nombreCompleto = nodo.path("fullName").asText();
+                                    }
+                                    origen = "SNAPSHOT_EVALUACIONES";
+                                    break;
+                                }
+                            }
+                        }
+                    } catch (Exception e) {
+                        log.warn("Error parseando snapshot para código {}: {}", codigoLimpio, e.getMessage());
+                    }
+                }
+                if (paidInstallments != null) break;
+            }
+        }
+
+        if (paidInstallments == null) {
+            paidInstallments = 0;
+        }
+
+        // 5. Resolver cuotas requeridas configuradas institucionalmente
+        int req1P = 2;
+        int req2P = 3;
+        int reqFinal = 5;
+        if (configuracionEvaluacionesService != null) {
+            try {
+                ConfiguracionEvaluacionesDto cfg = configuracionEvaluacionesService.obtener();
+                if (cfg != null && cfg.getEstructuraPreguntas() != null) {
+                    ConfiguracionParcialDto p1 = cfg.getEstructuraPreguntas().get("1P");
+                    if (p1 != null && p1.getCuotaHabilitacion() != null) req1P = p1.getCuotaHabilitacion();
+
+                    ConfiguracionParcialDto p2 = cfg.getEstructuraPreguntas().get("2P");
+                    if (p2 != null && p2.getCuotaHabilitacion() != null) req2P = p2.getCuotaHabilitacion();
+
+                    ConfiguracionParcialDto pFin = cfg.getEstructuraPreguntas().get("FINAL");
+                    if (pFin != null && pFin.getCuotaHabilitacion() != null) reqFinal = pFin.getCuotaHabilitacion();
+                }
+            } catch (Exception ex) {
+                log.warn("No se pudo leer la configuración institucional de cuotas, usando valores por defecto: {}", ex.getMessage());
+            }
+        }
+
+        boolean hab1P = req1P <= 0 || paidInstallments >= req1P;
+        boolean hab2P = req2P <= 0 || paidInstallments >= req2P;
+        boolean habFinal = reqFinal <= 0 || paidInstallments >= reqFinal;
+
+        String descripcionCuotas;
+        if (paidInstallments == 0) {
+            descripcionCuotas = "Sin cuotas canceladas (0 / " + totalInstallments + ")";
+        } else if (paidInstallments >= totalInstallments) {
+            descripcionCuotas = "Plan completo cancelado (" + paidInstallments + " / " + totalInstallments + " cuotas)";
+        } else {
+            descripcionCuotas = "Hasta la " + paidInstallments + "ª Cuota cancelada (" + paidInstallments + " / " + totalInstallments + ")";
+        }
+
+        // 6. Construir lista de materias inscritas con su estado de habilitación
+        List<ConsultaCuotasEstudianteResponseDto.MateriaCuotaEstudianteDto> materiasDto = new ArrayList<>();
+        for (RolExamen r : roles) {
+            int cuotaReqMateria = resolverCuotaHabilitacionRol(r, req1P, req2P, reqFinal);
+            boolean habMateria = cuotaReqMateria <= 0 || paidInstallments >= cuotaReqMateria;
+            materiasDto.add(ConsultaCuotasEstudianteResponseDto.MateriaCuotaEstudianteDto.builder()
+                    .rolExamenId(r.getId())
+                    .materiaCodigo(r.getMateriaCodigo())
+                    .materiaNombre(r.getMateriaNombre())
+                    .grupo(r.getGrupo())
+                    .docenteNombre(r.getDocenteNombre())
+                    .tipoParcial(r.getTipoParcial() != null ? r.getTipoParcial().getValor() : "Parcial")
+                    .cuotaRequerida(cuotaReqMateria)
+                    .habilitado(habMateria)
+                    .estadoFlujo(r.getEstadoFlujo() != null ? r.getEstadoFlujo().getValor() : "PROGRAMADO")
+                    .build());
+        }
+
+        return ConsultaCuotasEstudianteResponseDto.builder()
+                .codigoEstudiante(codigoLimpio)
+                .nombreCompleto(nombreCompleto)
+                .carrera(carrera)
+                .sede(sede)
+                .cuotasCanceladas(paidInstallments)
+                .totalCuotas(totalInstallments)
+                .descripcionCuotas(descripcionCuotas)
+                .habilitadoPrimerParcial(hab1P)
+                .habilitadoSegundoParcial(hab2P)
+                .habilitadoExamenFinal(habFinal)
+                .cuotaRequerida1P(req1P)
+                .cuotaRequerida2P(req2P)
+                .cuotaRequeridaFinal(reqFinal)
+                .origenDatos(origen)
+                .fechaConsulta(LocalDateTime.now())
+                .materias(materiasDto)
+                .build();
+    }
+
+    private int resolverCuotaHabilitacionRol(RolExamen rol, int req1P, int req2P, int reqFinal) {
+        if (rol == null || rol.getTipoParcial() == null) return req1P;
+        TipoParcial tp = rol.getTipoParcial();
+        if (tp == TipoParcial.PRIMER_PARCIAL) return req1P;
+        if (tp == TipoParcial.SEGUNDO_PARCIAL) return req2P;
+        if (tp == TipoParcial.FINAL || tp == TipoParcial.SEGUNDA_INSTANCIA) return reqFinal;
+        return req1P;
     }
 }

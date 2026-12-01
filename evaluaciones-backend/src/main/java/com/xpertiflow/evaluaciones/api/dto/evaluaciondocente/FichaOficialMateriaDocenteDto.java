@@ -66,6 +66,10 @@ public class FichaOficialMateriaDocenteDto {
     @Builder.Default
     private List<ObservacionTerceroDto> observacionesTerceros = new ArrayList<>();
 
+    // Validaciones y Observaciones Multinivel (con adjunto PDF)
+    @Builder.Default
+    private List<ValidacionRolDto> validacionesRoles = new ArrayList<>();
+
     // Firmantes Oficiales Institucionales
     @Builder.Default
     private List<FirmanteOficialDto> firmantesOficiales = new ArrayList<>();
