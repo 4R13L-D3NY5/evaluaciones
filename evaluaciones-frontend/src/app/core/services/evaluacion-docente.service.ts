@@ -282,8 +282,8 @@ export class EvaluacionDocenteService {
     return this._http.put<any>(`${this._baseUrl}/proyeccion-materia`, request);
   }
 
-  public validarCarreraMasivo(request: ValidarCarreraRequest): Observable<{ validados: number }> {
-    return this._http.post<{ validados: number }>(`${this._baseUrl}/validaciones/validar-carrera`, request);
+  public validarCarreraMasivo(request: ValidarCarreraRequest): Observable<{ validados: number; acefalasGeneradas?: number }> {
+    return this._http.post<{ validados: number; acefalasGeneradas?: number }>(`${this._baseUrl}/validaciones/validar-carrera`, request);
   }
 
   public obtenerVentanasValidacion(): Observable<ConfiguracionVentanasValidacion> {
@@ -342,5 +342,29 @@ export class EvaluacionDocenteService {
 
   public actualizarFirmante(usuarioId: number, req: ActualizarFirmanteRequest): Observable<FirmanteConfiguracion> {
     return this._http.put<FirmanteConfiguracion>(`${this._baseUrl}/firmantes/${usuarioId}`, req);
+  }
+
+  // --- Cortes / Versiones de Cierre de Período ---
+
+  public cerrarPeriodoYGenerarCorte(gestion: string, sedeCodigo: string, carreraCodigo?: string): Observable<any> {
+    return this._http.post<any>(`${this._baseUrl}/cortes/cerrar-periodo`, {
+      gestion,
+      sedeCodigo,
+      carreraCodigo: carreraCodigo || null
+    });
+  }
+
+  public listarCortes(gestion: string, sedeCodigo: string, carreraCodigo?: string): Observable<any[]> {
+    let params = new HttpParams().set('gestion', gestion).set('sedeCodigo', sedeCodigo);
+    if (carreraCodigo) params = params.set('carreraCodigo', carreraCodigo);
+    return this._http.get<any[]>(`${this._baseUrl}/cortes`, { params });
+  }
+
+  public obtenerDetalleCorte(id: number): Observable<any> {
+    return this._http.get<any>(`${this._baseUrl}/cortes/${id}`);
+  }
+
+  public descargarCorteExcel(id: number): Observable<Blob> {
+    return this._http.get(`${this._baseUrl}/cortes/${id}/excel`, { responseType: 'blob' });
   }
 }

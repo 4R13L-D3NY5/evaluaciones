@@ -328,6 +328,10 @@ export interface ValidarCarreraRequest {
     grupoCodigo: string;
     docenteCi: string;
     docenteNombre: string;
+    semestre?: number;
+    syllabusCourseId?: string;
+    tipoGrupo?: string;
+    pasarAAcefala?: boolean;
   }[];
 }
 
@@ -497,4 +501,53 @@ export interface ActualizarFirmanteRequest {
   puedeModificarRatificacion: boolean;
   tituloFirma: string;
   ordenFirma: number;
+}
+
+export interface CorteVersionResumen {
+  id: number;
+  gestion: string;
+  sedeCodigo: string;
+  carreraCodigo: string;
+  carreraNombre?: string;
+  versionNumero: number;
+  totalMaterias: number;
+  materiasModificadas: number;
+  generadoPor?: string;
+  fechaCorte: string;
+}
+
+export interface CorteVersionItem {
+  materiaCodigo: string;
+  materiaNombre: string;
+  grupoCodigo: string;
+  semestre?: number;
+  docenteCi: string;
+  docenteNombre: string;
+  materiaHabilitada: boolean;
+  acefala: boolean;
+  reasignadaAotraMateria: boolean;
+  reasignadaDestinoTexto?: string;
+  esReasignacionMateria: boolean;
+  reasignadaOrigenTexto?: string;
+  notaFinal: number;
+  estadoDefinitivo: string;
+  validacionDirectorCarrera: string;
+  validacionDirectorAcademico: string;
+  validacionVicerrectorado: string;
+  cambiado: boolean;
+  tipoCambio: 'LINEA_BASE' | 'NUEVO' | 'MODIFICADO' | 'SIN_CAMBIOS';
+  detalleCambio?: string;
+}
+
+export interface CorteVersionDetalle {
+  resumen: CorteVersionResumen;
+  items: CorteVersionItem[];
+}
+
+export interface CerrarPeriodoResponse {
+  ventanas: ConfiguracionVentanasValidacion;
+  carrerasEvaluadas: number;
+  versionesGeneradas: number;
+  carrerasSinCambios: number;
+  versiones: CorteVersionResumen[];
 }

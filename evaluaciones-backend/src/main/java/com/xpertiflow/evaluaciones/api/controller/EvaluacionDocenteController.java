@@ -2,6 +2,7 @@ package com.xpertiflow.evaluaciones.api.controller;
 
 import com.xpertiflow.evaluaciones.api.dto.evaluaciondocente.*;
 import com.xpertiflow.evaluaciones.domain.entity.MateriaAsignacionDirector;
+import com.xpertiflow.evaluaciones.application.evaluaciondocente.EvaluacionDocenteCorteService;
 import com.xpertiflow.evaluaciones.application.evaluaciondocente.EvaluacionDocenteEstudianteService;
 import com.xpertiflow.evaluaciones.application.evaluaciondocente.EvaluacionDocenteService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,6 +31,7 @@ public class EvaluacionDocenteController {
     private final EvaluacionDocenteService evaluacionDocenteService;
     private final EvaluacionDocenteEstudianteService evaluacionDocenteEstudianteService;
     private final com.xpertiflow.evaluaciones.application.evaluaciondocente.EvaluacionDocenteReportesService evaluacionDocenteReportesService;
+    private final EvaluacionDocenteCorteService evaluacionDocenteCorteService;
 
     @GetMapping("/instrumento-vigente")
     @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','DIRECTOR_CARRERA','VICERRECTOR','TALENTO_HUMANO')")
@@ -270,6 +272,43 @@ public class EvaluacionDocenteController {
             @RequestBody ConfiguracionVentanasValidacionDto dto,
             Authentication authentication) {
         return ResponseEntity.ok(evaluacionDocenteReportesService.actualizarVentanasValidacion(dto, authentication));
+    }
+
+    @PostMapping("/cortes/cerrar-periodo")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','VICERRECTOR')")
+    @Operation(summary = "Cerrar ventanas de validación y generar reporte versionado (v1, v2...) para carreras con cambios")
+    public ResponseEntity<java.util.Map<String, Object>> cerrarPeriodoYGenerarCorte(
+            @Valid @RequestBody CerrarPeriodoRequestDto dto,
+            Authentication authentication) {
+        return ResponseEntity.ok(evaluacionDocenteCorteService.cerrarPeriodoYGenerarCorte(dto, authentication));
+    }
+
+    @GetMapping("/cortes")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','VICERRECTOR','TALENTO_HUMANO','DIRECTOR_CARRERA','RESPONSABLE_EVALUACIONES')")
+    @Operation(summary = "Listar versiones de cortes generados por cierre de período")
+    public ResponseEntity<List<CorteVersionResumenDto>> listarCortes(
+            @RequestParam String gestion,
+            @RequestParam String sedeCodigo,
+            @RequestParam(required = false) String carreraCodigo) {
+        return ResponseEntity.ok(evaluacionDocenteCorteService.listarCortes(gestion, sedeCodigo, carreraCodigo));
+    }
+
+    @GetMapping("/cortes/{id}")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','VICERRECTOR','TALENTO_HUMANO','DIRECTOR_CARRERA','RESPONSABLE_EVALUACIONES')")
+    @Operation(summary = "Obtener el detalle completo y trazabilidad de cambios de un corte de versión")
+    public ResponseEntity<CorteVersionDetalleDto> obtenerDetalleCorte(@PathVariable Long id) {
+        return ResponseEntity.ok(evaluacionDocenteCorteService.obtenerDetalleCorte(id));
+    }
+
+    @GetMapping("/cortes/{id}/excel")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','VICERRECTOR','TALENTO_HUMANO','DIRECTOR_CARRERA','RESPONSABLE_EVALUACIONES')")
+    @Operation(summary = "Descargar en Excel el reporte de un corte de versión (resaltando cambios en v2+)")
+    public ResponseEntity<byte[]> exportarCorteExcel(@PathVariable Long id) {
+        byte[] bytes = evaluacionDocenteCorteService.exportarCorteExcel(id);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"CORTE_VERSION_" + id + ".xlsx\"")
+                .body(bytes);
     }
 
     @GetMapping("/validaciones/adjunto-archivo")

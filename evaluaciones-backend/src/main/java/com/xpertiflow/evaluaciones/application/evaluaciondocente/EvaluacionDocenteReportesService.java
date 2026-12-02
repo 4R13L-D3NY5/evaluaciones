@@ -271,33 +271,48 @@ public class EvaluacionDocenteReportesService {
                             .estadoDefinitivo(estadoDest)
                             .build());
                 } else {
-                    // Reasignación sobre un grupo existente: reemplazar docente y conservar notas arrastradas si corresponde
+                    // Reasignación o marcación de acefalía sobre un grupo existente
                     for (DocenteRatificacionMateriaDto existente : resultado) {
                         if (existente.getCarreraCodigo().equalsIgnoreCase(carCod)
                                 && existente.getMateriaCodigo().equalsIgnoreCase(asig.getMateriaCodigo())
                                 && (existente.getGrupoCodigo() != null ? existente.getGrupoCodigo() : "").equalsIgnoreCase(asig.getGrupoCodigo())) {
-                            existente.setDocenteCi(asig.getDocenteCi());
-                            existente.setDocenteNombre(asig.getDocenteNombre());
-                            existente.setTipoGrupo(asig.getTipoGrupo());
-                            existente.setEsAsignacionDirector(true);
-                            existente.setEsReasignacionMateria(esReasigMat);
-                            existente.setAcefala(false);
-                            existente.setNotaDirector(esReasigMat ? asig.getNotaDirectorArrastrada() : null);
-                            existente.setNotaEstudiantes(esReasigMat ? asig.getNotaEstudiantesArrastrada() : null);
-                            existente.setNotaFinal(esReasigMat ? asig.getNotaFinalArrastrada() : null);
-                            String est = esReasigMat && asig.getEstadoRatificacionArrastrado() != null
-                                    ? asig.getEstadoRatificacionArrastrado()
-                                    : "REASIGNADO";
-                            existente.setEstadoCalculado(est);
-                            existente.setEstadoDefinitivo(est);
-                            if (esReasigMat && asig.getOrigenMateriaCodigo() != null) {
-                                existente.setReasignadaOrigenTexto("Reasignado desde " + asig.getOrigenMateriaCodigo() + " (" + (asig.getOrigenGrupoCodigo() != null ? asig.getOrigenGrupoCodigo() : "") + ")");
+                            if (esGrupoAcefalo) {
+                                existente.setDocenteCi("");
+                                existente.setDocenteNombre("SIN DOCENTE ASIGNADO");
+                                existente.setTipoGrupo(asig.getTipoGrupo());
+                                existente.setEsAsignacionDirector(true);
+                                existente.setEsReasignacionMateria(false);
+                                existente.setMateriaHabilitada(habMat);
+                                existente.setAcefala(habMat);
+                                existente.setNotaDirector(BigDecimal.ZERO);
+                                existente.setNotaEstudiantes(BigDecimal.ZERO);
+                                existente.setNotaFinal(BigDecimal.ZERO);
+                                existente.setEstadoCalculado(habMat ? "ACEFALA" : "DESHABILITADA");
+                                existente.setEstadoDefinitivo(habMat ? "ACEFALA" : "DESHABILITADA");
+                            } else {
+                                existente.setDocenteCi(asig.getDocenteCi());
+                                existente.setDocenteNombre(asig.getDocenteNombre());
+                                existente.setTipoGrupo(asig.getTipoGrupo());
+                                existente.setEsAsignacionDirector(true);
+                                existente.setEsReasignacionMateria(esReasigMat);
+                                existente.setAcefala(false);
+                                existente.setNotaDirector(esReasigMat ? asig.getNotaDirectorArrastrada() : null);
+                                existente.setNotaEstudiantes(esReasigMat ? asig.getNotaEstudiantesArrastrada() : null);
+                                existente.setNotaFinal(esReasigMat ? asig.getNotaFinalArrastrada() : null);
+                                String est = esReasigMat && asig.getEstadoRatificacionArrastrado() != null
+                                        ? asig.getEstadoRatificacionArrastrado()
+                                        : "REASIGNADO";
+                                existente.setEstadoCalculado(est);
+                                existente.setEstadoDefinitivo(est);
+                                if (esReasigMat && asig.getOrigenMateriaCodigo() != null) {
+                                    existente.setReasignadaOrigenTexto("Reasignado desde " + asig.getOrigenMateriaCodigo() + " (" + (asig.getOrigenGrupoCodigo() != null ? asig.getOrigenGrupoCodigo() : "") + ")");
+                                }
                             }
                         }
                     }
                 }
 
-                // Marcar la materia origen para trazabilidad cuando se reasignó a otra materia
+                // Marcar la materia origen como acéfala (conservando su estado habilitada/deshabilitada) cuando se reasignó a otra materia
                 if (esReasigMat && asig.getOrigenMateriaCodigo() != null) {
                     String origMat = asig.getOrigenMateriaCodigo().trim();
                     String origGrp = asig.getOrigenGrupoCodigo() != null ? asig.getOrigenGrupoCodigo().trim() : "";
@@ -308,6 +323,18 @@ public class EvaluacionDocenteReportesService {
                                 && !origen.isEsReasignacionMateria()) {
                             origen.setReasignadaAotraMateria(true);
                             origen.setReasignadaDestinoTexto(asig.getMateriaCodigo() + " (" + asig.getGrupoCodigo() + ") - " + asig.getMateriaNombre());
+                            if (!origen.isEsAsignacionDirector()) {
+                                boolean habOrigen = estaHabilitadaEnProyeccion(proyeccionMap, origen.getMateriaCodigo(), origen.getGrupoCodigo());
+                                origen.setDocenteCi("");
+                                origen.setDocenteNombre("SIN DOCENTE ASIGNADO");
+                                origen.setMateriaHabilitada(habOrigen);
+                                origen.setAcefala(habOrigen);
+                                origen.setNotaDirector(BigDecimal.ZERO);
+                                origen.setNotaEstudiantes(BigDecimal.ZERO);
+                                origen.setNotaFinal(BigDecimal.ZERO);
+                                origen.setEstadoCalculado(habOrigen ? "ACEFALA" : "DESHABILITADA");
+                                origen.setEstadoDefinitivo(habOrigen ? "ACEFALA" : "DESHABILITADA");
+                            }
                         }
                     }
                 }
@@ -590,6 +617,7 @@ public class EvaluacionDocenteReportesService {
         UsuarioSistema usuarioAuth = usuarioRepository.findByUsuarioIgnoreCase(authentication.getName()).orElse(null);
         String usuarioNombre = usuarioAuth != null ? usuarioAuth.getNombreCompleto() : authentication.getName();
         int validados = 0;
+        int acefalasGeneradas = 0;
 
         for (ValidarCarreraRequestDto.ItemValidarDto item : dto.getItems()) {
             String grp = item.getGrupoCodigo() != null ? item.getGrupoCodigo() : "";
@@ -625,9 +653,42 @@ public class EvaluacionDocenteReportesService {
             entidad.setUsuarioNombre(usuarioNombre);
             validacionRolRepository.save(entidad);
             validados++;
+
+            // Al validar Vicerrectorado Institucional, toda materia/grupo NO RATIFICADA y HABILITADA pasa a ser ACÉFALA
+            if ("VICERRECTOR_INSTITUCIONAL".equals(nivel) && Boolean.TRUE.equals(item.getPasarAAcefala())) {
+                MateriaAsignacionDirector asig = asignacionDirectorRepository
+                        .findByGestionAndSedeCodigoAndCarreraCodigoAndMateriaCodigoAndGrupoCodigo(
+                                dto.getGestion(), dto.getSedeCodigo(), dto.getCarreraCodigo(),
+                                item.getMateriaCodigo(), grp)
+                        .orElseGet(() -> MateriaAsignacionDirector.builder()
+                                .gestion(dto.getGestion())
+                                .sedeCodigo(dto.getSedeCodigo())
+                                .carreraCodigo(dto.getCarreraCodigo())
+                                .materiaCodigo(item.getMateriaCodigo())
+                                .materiaNombre(item.getMateriaNombre() != null ? item.getMateriaNombre() : item.getMateriaCodigo())
+                                .semestre(item.getSemestre() != null ? item.getSemestre() : 1)
+                                .syllabusCourseId(item.getSyllabusCourseId())
+                                .grupoCodigo(grp)
+                                .tipoGrupo(item.getTipoGrupo() != null ? item.getTipoGrupo() : "TA")
+                                .esGrupoNuevo(false)
+                                .build());
+                asig.setDocenteCi("");
+                asig.setDocenteNombre("SIN DOCENTE ASIGNADO");
+                asig.setEsReasignacionMateria(false);
+                asig.setOrigenMateriaCodigo(null);
+                asig.setOrigenMateriaNombre(null);
+                asig.setOrigenGrupoCodigo(null);
+                asig.setNotaDirectorArrastrada(null);
+                asig.setNotaEstudiantesArrastrada(null);
+                asig.setNotaFinalArrastrada(null);
+                asig.setEstadoRatificacionArrastrado(null);
+                asig.setUsuarioCreador(authentication.getName());
+                asignacionDirectorRepository.save(asig);
+                acefalasGeneradas++;
+            }
         }
 
-        return Map.of("validados", validados);
+        return Map.of("validados", validados, "acefalasGeneradas", acefalasGeneradas);
     }
 
     @Transactional(readOnly = true)
@@ -690,10 +751,8 @@ public class EvaluacionDocenteReportesService {
 
         MateriaAsignacionDirector saved = asignacionDirectorRepository.save(asig);
 
-        // Si es reasignación de materia, deshabilitamos la materia/grupo origen en proyección y habilitamos el destino
+        // Si es reasignación de materia, habilitamos el destino en proyección y conservamos el estado habilitado/deshabilitado del origen
         if (Boolean.TRUE.equals(dto.getEsReasignacionMateria()) && dto.getOrigenMateriaCodigo() != null && !dto.getOrigenMateriaCodigo().isBlank()) {
-            guardarEstadoProyeccion(dto.getGestion(), dto.getSedeCodigo(), dto.getCarreraCodigo(),
-                    dto.getOrigenMateriaCodigo().trim(), dto.getOrigenGrupoCodigo(), dto.getOrigenMateriaNombre(), false, authentication.getName());
             guardarEstadoProyeccion(dto.getGestion(), dto.getSedeCodigo(), dto.getCarreraCodigo(),
                     dto.getMateriaCodigo().trim(), dto.getGrupoCodigo(), dto.getMateriaNombre(), true, authentication.getName());
         }

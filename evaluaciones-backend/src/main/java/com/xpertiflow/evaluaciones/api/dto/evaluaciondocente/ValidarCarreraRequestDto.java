@@ -39,5 +39,9 @@ public class ValidarCarreraRequestDto {
         private String grupoCodigo;
         private String docenteCi;
         private String docenteNombre;
+        private Integer semestre;
+        private String syllabusCourseId;
+        private String tipoGrupo;
+        private Boolean pasarAAcefala;
     }
 }

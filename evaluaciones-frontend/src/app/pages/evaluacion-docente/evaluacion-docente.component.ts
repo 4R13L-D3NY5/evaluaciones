@@ -34,7 +34,11 @@ import {
   ConfiguracionVentanasValidacion,
   GuardarValidacionRolRequest,
   AsignarDocenteAcefaliaRequest,
-  DocenteBusqueda
+  DocenteBusqueda,
+  CorteVersionResumen,
+  CorteVersionItem,
+  CorteVersionDetalle,
+  CerrarPeriodoResponse
 } from '../../core/models/evaluacion-docente.models';
 
 export interface FormCriterioItem {
@@ -1437,6 +1441,27 @@ export interface DocenteEvaluacionRow {
                   <i [class]="ventanasValidacion()?.validacionDirectorAcademicoHabilitada !== false ? 'pi pi-check' : 'pi pi-lock'" class="text-xs"></i>
                   <span>Dir. Académica: {{ ventanasValidacion()?.validacionDirectorAcademicoHabilitada !== false ? 'Habilitado' : 'Deshabilitado' }}</span>
                 </button>
+
+                <!-- Botón Cerrar Período y Generar Versión -->
+                <button
+                  type="button"
+                  (click)="abrirModalCerrarPeriodoCorte()"
+                  [disabled]="guardandoVentanas() || cerrandoPeriodoCorte()"
+                  class="text-xs font-bold px-3 py-1.5 rounded-xl border border-rose-700 bg-rose-600 hover:bg-rose-700 text-white flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs disabled:opacity-50"
+                  title="Cerrar ventanas de Dir. Carrera y Dir. Académica y generar reporte versionado (v1, v2...) para las carreras con cambios">
+                  <i class="pi pi-history text-xs"></i>
+                  <span>Cerrar Período y Generar Versión</span>
+                </button>
+
+                <!-- Botón Ver Reportes de Versión -->
+                <button
+                  type="button"
+                  (click)="abrirModalHistorialCortes()"
+                  class="text-xs font-bold px-3 py-1.5 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/50 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                  title="Consultar y descargar reportes de versión (v1, v2...)">
+                  <i class="pi pi-folder-open text-xs"></i>
+                  <span>Reportes de Versión</span>
+                </button>
               </div>
             </div>
           }
@@ -2047,7 +2072,7 @@ export interface DocenteEvaluacionRow {
                                 <i class="pi pi-arrow-right-arrow-left text-[8px] mr-0.5"></i> {{ r.reasignadaOrigenTexto || 'Reasignada' }}
                               </span>
                             }
-                            @if (puedeOperar() && !r.reasignadaAotraMateria) {
+                            @if (puedeOperar()) {
                               <button
                                 type="button"
                                 (click)="toggleProyeccionMateria(r)"
@@ -2065,7 +2090,7 @@ export interface DocenteEvaluacionRow {
                               </span>
                             }
                           </div>
-                          <div class="font-bold mt-0.5" [class]="r.materiaHabilitada === false || r.reasignadaAotraMateria ? 'text-muted-foreground line-through' : 'text-foreground'">
+                          <div class="font-bold mt-0.5" [class]="r.materiaHabilitada === false ? 'text-muted-foreground line-through' : 'text-foreground'">
                             {{ r.materiaNombre }}
                           </div>
                           @if (r.reasignadaAotraMateria) {
@@ -4680,7 +4705,8 @@ export interface DocenteEvaluacionRow {
       <!-- =================================================================== -->
       @if (modalValidarCarreraVisible() && rolValidarCarreraPendiente(); as rolPendiente) {
         <div class="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-4 animate-in fade-in">
-          <div class="bg-card border border-border rounded-2xl shadow-2xl max-w-md w-full flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
+          <div class="bg-card border border-border rounded-2xl shadow-2xl w-full flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
+               [class]="materiasAlteradasValidarCarrera().length > 0 ? 'max-w-2xl' : 'max-w-md'">
             <!-- Modal Header -->
             <div class="p-5 border-b border-border flex items-center justify-between">
               <div class="flex items-center gap-3">
@@ -4725,6 +4751,43 @@ export interface DocenteEvaluacionRow {
                   </span>
                 </div>
               </div>
+
+              @if (rolPendiente === 'VICERRECTOR_INSTITUCIONAL' && materiasAlteradasValidarCarrera().length > 0) {
+                <div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-3.5 space-y-2">
+                  <div class="flex items-start gap-2">
+                    <i class="pi pi-exclamation-triangle text-amber-600 text-sm mt-0.5 shrink-0"></i>
+                    <div>
+                      <p class="font-black text-amber-800 dark:text-amber-300 text-xs">
+                        Las siguientes materias/grupos NO RATIFICADOS y HABILITADOS pasarán a estado ACÉFALA ({{ materiasAlteradasValidarCarrera().length }}):
+                      </p>
+                      <p class="text-[11px] text-amber-700/90 dark:text-amber-400/90 mt-0.5">
+                        Al validar por Vicerrectorado Institucional se desvinculará al docente actual y quedarán disponibles como acéfalas conservando su habilitación.
+                      </p>
+                    </div>
+                  </div>
+                  <div class="max-h-48 overflow-y-auto rounded-lg border border-amber-500/20 bg-background/80 divide-y divide-border">
+                    @for (m of materiasAlteradasValidarCarrera(); track m.materiaCodigo + '_' + (m.grupoCodigo || '')) {
+                      <div class="px-3 py-2 flex items-center justify-between gap-3 text-[11px]">
+                        <div class="min-w-0">
+                          <div class="flex items-center gap-1.5">
+                            <span class="px-1.5 py-0.5 rounded bg-primary/10 text-primary font-mono font-bold text-[10px]">{{ m.materiaCodigo }}</span>
+                            @if (m.grupoCodigo && m.grupoCodigo !== 'SIN_GRUPO') {
+                              <span class="text-[10px] font-bold text-muted-foreground">G: {{ m.grupoCodigo }}</span>
+                            }
+                            <span class="font-bold text-foreground truncate">{{ m.materiaNombre }}</span>
+                          </div>
+                          <div class="text-[10px] text-muted-foreground mt-0.5 truncate">
+                            Docente actual: {{ m.docenteNombre }} ({{ m.notaFinal100 | number:'1.1-1' }} pts)
+                          </div>
+                        </div>
+                        <span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-300 font-black text-[9px] shrink-0">
+                          &rarr; ACÉFALA
+                        </span>
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
             </div>
 
             <!-- Modal Footer -->
@@ -4749,6 +4812,208 @@ export interface DocenteEvaluacionRow {
                   <span>Confirmar Validación</span>
                 }
               </button>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- =================================================================== -->
+      <!-- MODAL: CONFIRMAR CIERRE DE PERÍODO Y GENERACIÓN DE VERSIÓN (v1, v2) -->
+      <!-- =================================================================== -->
+      @if (modalCerrarPeriodoVisible()) {
+        <div class="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-4 animate-in fade-in">
+          <div class="bg-card border border-border rounded-2xl shadow-2xl max-w-md w-full flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
+            <div class="p-5 border-b border-border flex items-center justify-between">
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center shrink-0">
+                  <i class="pi pi-lock text-rose-600 text-base"></i>
+                </div>
+                <div>
+                  <span class="text-[10px] font-black uppercase tracking-wider text-rose-600">Cierre de Período</span>
+                  <h3 class="text-sm font-black text-foreground">Cerrar Ventanas y Generar Versión</h3>
+                </div>
+              </div>
+              <button type="button" (click)="cerrarModalCerrarPeriodoCorte()" [disabled]="cerrandoPeriodoCorte()" class="text-muted-foreground hover:text-foreground p-1.5 rounded-lg hover:bg-muted cursor-pointer">
+                <i class="pi pi-times text-base"></i>
+              </button>
+            </div>
+            <div class="p-5 space-y-3 text-xs text-muted-foreground leading-relaxed">
+              <p>Al confirmar esta acción se realizará lo siguiente para la sede <strong class="text-foreground">{{ filtroSedeCodigo }}</strong>{{ filtroCarreraCodigo ? ' (Carrera ' + filtroCarreraCodigo + ')' : ' (todas las carreras)' }}:</p>
+              <ul class="list-disc pl-4 space-y-1">
+                <li>Se <strong>deshabilitarán</strong> las ventanas de validación de <strong>Director de Carrera</strong> y <strong>Dirección Académica</strong>.</li>
+                <li>Si es el primer corte de una carrera, se generará la <strong>v1</strong> con todas sus materias y grupos.</li>
+                <li>Si ya existe versión previa, solo se generará <strong>v2+</strong> en las carreras que tuvieron cambios desde el último corte.</li>
+              </ul>
+            </div>
+            <div class="p-4 border-t border-border bg-muted/30 flex items-center justify-end gap-2">
+              <button type="button" (click)="cerrarModalCerrarPeriodoCorte()" [disabled]="cerrandoPeriodoCorte()" class="px-4 py-2 rounded-xl border border-border bg-card hover:bg-muted text-foreground font-bold text-xs cursor-pointer">
+                Cancelar
+              </button>
+              <button type="button" (click)="ejecutarCerrarPeriodoYGenerarCorte()" [disabled]="cerrandoPeriodoCorte()" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
+                @if (cerrandoPeriodoCorte()) {
+                  <i class="pi pi-spin pi-spinner text-xs"></i>
+                  <span>Generando corte...</span>
+                } @else {
+                  <i class="pi pi-check text-xs"></i>
+                  <span>Confirmar Cierre y Generar</span>
+                }
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- =================================================================== -->
+      <!-- MODAL: HISTORIAL DE VERSIONES / CORTES DE PERÍODO                   -->
+      <!-- =================================================================== -->
+      @if (modalHistorialCortesVisible()) {
+        <div class="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center z-50 p-3 sm:p-5 animate-in fade-in">
+          <div class="bg-card border border-border rounded-2xl shadow-2xl max-w-6xl w-full max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
+            <div class="p-4 sm:p-5 border-b border-border flex items-center justify-between gap-3 bg-muted/20 shrink-0">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center text-indigo-600">
+                  <i class="pi pi-history text-lg"></i>
+                </div>
+                <div>
+                  <h3 class="text-sm font-black text-foreground">Reportes de Versión por Cierre de Período</h3>
+                  <p class="text-[11px] text-muted-foreground">Historial de cortes v1, v2... por carrera con trazabilidad de cambios ({{ filtroSedeCodigo }})</p>
+                </div>
+              </div>
+              <button type="button" (click)="cerrarModalHistorialCortes()" class="text-muted-foreground hover:text-foreground p-2 rounded-lg hover:bg-muted cursor-pointer">
+                <i class="pi pi-times text-base"></i>
+              </button>
+            </div>
+
+            <div class="flex-1 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+              <!-- Lista lateral de versiones -->
+              <div class="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-border overflow-y-auto p-3 space-y-2 max-h-60 lg:max-h-none bg-muted/10">
+                @if (cargandoCortes()) {
+                  <div class="p-6 text-center text-xs text-muted-foreground">
+                    <i class="pi pi-spin pi-spinner mr-1"></i> Cargando versiones...
+                  </div>
+                } @else if (listaCortes().length === 0) {
+                  <div class="p-6 text-center text-xs text-muted-foreground">
+                    No existen cortes generados aún para esta selección.
+                  </div>
+                } @else {
+                  @for (c of listaCortes(); track c.id) {
+                    <button
+                      type="button"
+                      (click)="seleccionarCorteDetalle(c.id)"
+                      [class]="corteSeleccionado()?.resumen?.id === c.id ? 'border-primary bg-primary/10' : 'border-border bg-card hover:bg-muted/40'"
+                      class="w-full text-left p-3 rounded-xl border transition-all cursor-pointer space-y-1">
+                      <div class="flex items-center justify-between gap-2">
+                        <span class="font-black text-xs text-foreground">{{ c.carreraCodigo }}</span>
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black"
+                              [class]="c.versionNumero === 1 ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'">
+                          v{{ c.versionNumero }}
+                        </span>
+                      </div>
+                      <div class="text-[11px] text-muted-foreground flex items-center justify-between">
+                        <span>{{ c.versionNumero === 1 ? 'Línea base (' + c.totalMaterias + ' mat.)' : c.materiasModificadas + ' cambio(s) / ' + c.totalMaterias + ' mat.' }}</span>
+                        <span class="font-mono text-[10px]">{{ c.fechaCorte | date:'dd/MM HH:mm' }}</span>
+                      </div>
+                    </button>
+                  }
+                }
+              </div>
+
+              <!-- Detalle de versión seleccionada -->
+              <div class="lg:col-span-8 overflow-y-auto p-4 space-y-3">
+                @if (cargandoDetalleCorte()) {
+                  <div class="p-10 text-center text-xs text-muted-foreground">
+                    <i class="pi pi-spin pi-spinner text-xl mb-2 block text-primary"></i>
+                    Cargando detalle de la versión...
+                  </div>
+                } @else if (corteSeleccionado()) {
+                  @if (corteSeleccionado(); as det) {
+                  <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                    <div>
+                      <h4 class="text-sm font-black text-foreground">
+                        {{ det.resumen.carreraCodigo }} — Versión v{{ det.resumen.versionNumero }}
+                      </h4>
+                      <p class="text-[11px] text-muted-foreground">
+                        Generado por {{ det.resumen.generadoPor || 'Sistema' }} el {{ det.resumen.fechaCorte | date:'dd/MM/yyyy HH:mm' }}
+                      </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      @if (det.resumen.versionNumero > 1) {
+                        <button
+                          type="button"
+                          (click)="filtroSoloCambiosCorte.set(!filtroSoloCambiosCorte())"
+                          [class]="filtroSoloCambiosCorte() ? 'bg-amber-600 text-white border-amber-700' : 'bg-muted text-foreground border-border'"
+                          class="px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer">
+                          {{ filtroSoloCambiosCorte() ? 'Viendo: Solo Cambios (' + det.resumen.materiasModificadas + ')' : 'Viendo: Todas (' + det.resumen.totalMaterias + ')' }}
+                        </button>
+                      }
+                      <button
+                        type="button"
+                        (click)="descargarCorteSeleccionadoExcel()"
+                        class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+                        <i class="pi pi-file-excel text-xs"></i>
+                        <span>Descargar Excel</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="overflow-x-auto rounded-xl border border-border">
+                    <table class="w-full text-xs">
+                      <thead class="bg-muted text-[10px] font-black uppercase text-muted-foreground border-b border-border">
+                        <tr>
+                          <th class="p-2.5 text-left">Materia / Grupo</th>
+                          <th class="p-2.5 text-left">Docente</th>
+                          <th class="p-2.5 text-center">Estado</th>
+                          <th class="p-2.5 text-center">Nota</th>
+                          <th class="p-2.5 text-left">Cambios vs Anterior</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-border">
+                        @for (it of itemsCorteFiltrados(); track it.materiaCodigo + '_' + (it.grupoCodigo || '')) {
+                          <tr [class]="it.cambiado ? 'bg-amber-500/10' : 'hover:bg-muted/20'">
+                            <td class="p-2.5">
+                              <div class="flex items-center gap-1.5">
+                                <span class="px-1.5 py-0.5 rounded bg-primary/10 text-primary font-mono font-bold text-[10px]">{{ it.materiaCodigo }}</span>
+                                <span class="text-[10px] font-bold text-muted-foreground">{{ it.grupoCodigo }}</span>
+                                @if (!it.materiaHabilitada) {
+                                  <span class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[9px] font-bold">Deshabilitada</span>
+                                }
+                              </div>
+                              <div class="font-bold text-foreground mt-0.5">{{ it.materiaNombre }}</div>
+                            </td>
+                            <td class="p-2.5 text-[11px]">
+                              <div class="font-bold text-foreground">{{ it.docenteNombre || 'SIN DOCENTE ASIGNADO' }}</div>
+                              @if (it.docenteCi) {
+                                <div class="text-[10px] text-muted-foreground font-mono">CI: {{ it.docenteCi }}</div>
+                              }
+                            </td>
+                            <td class="p-2.5 text-center">
+                              <span class="px-2 py-0.5 rounded-full text-[10px] font-black"
+                                    [class]="it.acefala ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300' : (it.estadoDefinitivo === 'RATIFICADO' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-muted text-foreground')">
+                                {{ it.estadoDefinitivo }}
+                              </span>
+                            </td>
+                            <td class="p-2.5 text-center font-mono font-bold">
+                              {{ it.notaFinal | number:'1.1-1' }}
+                            </td>
+                            <td class="p-2.5 text-[11px]">
+                              @if (it.cambiado) {
+                                <span class="font-bold text-amber-800 dark:text-amber-300">{{ it.detalleCambio }}</span>
+                              } @else {
+                                <span class="text-muted-foreground text-[10px]">{{ it.tipoCambio === 'LINEA_BASE' ? 'Línea base v1' : 'Sin cambios' }}</span>
+                              }
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                  }
+                } @else {
+                  <div class="p-10 text-center text-xs text-muted-foreground">
+                    Seleccioná una versión de la lista para ver su detalle.
+                  </div>
+                }
+              </div>
             </div>
           </div>
         </div>
@@ -4934,6 +5199,25 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
   public rolValidarCarreraPendiente = signal<'DIRECTOR_CARRERA' | 'DIRECTOR_ACADEMICO' | 'VICERRECTOR_INSTITUCIONAL' | null>(null);
   public cantidadValidarCarreraPendiente = signal<number>(0);
   public carreraValidarNombre = signal<string>('');
+  public materiasAlteradasValidarCarrera = signal<DocenteRatificacionMateria[]>([]);
+
+  // Cortes / Versiones de Cierre de Período
+  public modalCerrarPeriodoVisible = signal<boolean>(false);
+  public cerrandoPeriodoCorte = signal<boolean>(false);
+  public modalHistorialCortesVisible = signal<boolean>(false);
+  public cargandoCortes = signal<boolean>(false);
+  public listaCortes = signal<CorteVersionResumen[]>([]);
+  public corteSeleccionado = signal<CorteVersionDetalle | null>(null);
+  public cargandoDetalleCorte = signal<boolean>(false);
+  public filtroSoloCambiosCorte = signal<boolean>(true);
+  public itemsCorteFiltrados = computed<CorteVersionItem[]>(() => {
+    const det = this.corteSeleccionado();
+    if (!det) return [];
+    if (det.resumen.versionNumero > 1 && this.filtroSoloCambiosCorte()) {
+      return det.items.filter(i => i.cambiado);
+    }
+    return det.items;
+  });
 
   // Modal Confirmación Eliminar Grupo / Revertir Reasignación
   public modalEliminarAsignacionVisible = signal<boolean>(false);
@@ -6033,6 +6317,115 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
   }
 
   // =========================================================================
+  // CIERRE DE PERÍODO Y REPORTES DE VERSIÓN (v1, v2...)
+  // =========================================================================
+
+  public abrirModalCerrarPeriodoCorte(): void {
+    if (!this.filtroSedeCodigo) {
+      this.mostrarToast('Seleccione una Sede antes de cerrar el período.');
+      return;
+    }
+    this.modalCerrarPeriodoVisible.set(true);
+  }
+
+  public cerrarModalCerrarPeriodoCorte(): void {
+    this.modalCerrarPeriodoVisible.set(false);
+  }
+
+  public ejecutarCerrarPeriodoYGenerarCorte(): void {
+    if (!this.filtroSedeCodigo) return;
+    this.cerrandoPeriodoCorte.set(true);
+    const gestion = this.storage.gestionActiva();
+    this.evaluacionService.cerrarPeriodoYGenerarCorte(
+      gestion,
+      this.filtroSedeCodigo,
+      this.filtroCarreraCodigo || undefined
+    ).subscribe({
+      next: (res: CerrarPeriodoResponse) => {
+        this.cerrandoPeriodoCorte.set(false);
+        this.modalCerrarPeriodoVisible.set(false);
+        if (res.ventanas) {
+          this.ventanasValidacion.set(res.ventanas);
+        }
+        this.mostrarToast(
+          `Período cerrado. Versiones generadas: ${res.versionesGeneradas} (carreras sin cambios: ${res.carrerasSinCambios}).`
+        );
+        if (res.versiones && res.versiones.length > 0) {
+          this.abrirModalHistorialCortes(res.versiones[0].id);
+        }
+      },
+      error: err => {
+        this.cerrandoPeriodoCorte.set(false);
+        this.mostrarToast(err?.error?.message || 'Error al cerrar período y generar versiones.');
+      }
+    });
+  }
+
+  public abrirModalHistorialCortes(preselectId?: number): void {
+    if (!this.filtroSedeCodigo) {
+      this.mostrarToast('Seleccione una Sede para consultar los reportes de versión.');
+      return;
+    }
+    this.modalHistorialCortesVisible.set(true);
+    this.cargandoCortes.set(true);
+    this.corteSeleccionado.set(null);
+    this.evaluacionService.listarCortes(
+      this.storage.gestionActiva(),
+      this.filtroSedeCodigo,
+      this.filtroCarreraCodigo || undefined
+    ).subscribe({
+      next: (lista: CorteVersionResumen[]) => {
+        this.cargandoCortes.set(false);
+        this.listaCortes.set(lista || []);
+        const targetId = preselectId || (lista && lista.length > 0 ? lista[0].id : undefined);
+        if (targetId) {
+          this.seleccionarCorteDetalle(targetId);
+        }
+      },
+      error: () => {
+        this.cargandoCortes.set(false);
+        this.listaCortes.set([]);
+      }
+    });
+  }
+
+  public cerrarModalHistorialCortes(): void {
+    this.modalHistorialCortesVisible.set(false);
+    this.corteSeleccionado.set(null);
+  }
+
+  public seleccionarCorteDetalle(id: number): void {
+    this.cargandoDetalleCorte.set(true);
+    this.evaluacionService.obtenerDetalleCorte(id).subscribe({
+      next: (det: CorteVersionDetalle) => {
+        this.cargandoDetalleCorte.set(false);
+        this.corteSeleccionado.set(det);
+        this.filtroSoloCambiosCorte.set(det.resumen.versionNumero > 1);
+      },
+      error: () => {
+        this.cargandoDetalleCorte.set(false);
+        this.mostrarToast('No se pudo cargar el detalle de la versión.');
+      }
+    });
+  }
+
+  public descargarCorteSeleccionadoExcel(): void {
+    const det = this.corteSeleccionado();
+    if (!det) return;
+    this.evaluacionService.descargarCorteExcel(det.resumen.id).subscribe({
+      next: blob => {
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `CORTE_v${det.resumen.versionNumero}_${det.resumen.carreraCodigo}_${det.resumen.sedeCodigo}.xlsx`;
+        a.click();
+        window.URL.revokeObjectURL(url);
+      },
+      error: () => this.mostrarToast('Error al descargar el Excel de la versión.')
+    });
+  }
+
+  // =========================================================================
   // OBSERVACIONES MULTINIVEL (DIRECTOR CARRERA, DIR ACADÉMICO, VICERRECTOR)
   // =========================================================================
 
@@ -6145,13 +6538,16 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
     });
   }
 
-  public validarTodaLaCarrera(rol: 'DIRECTOR_CARRERA' | 'DIRECTOR_ACADEMICO' | 'VICERRECTOR_INSTITUCIONAL'): void {
-    const pendientes = this.ratificaciones().filter(r => {
-      if (r.acefala || r.estadoDefinitivo === 'DESHABILITADA') return false;
+  private obtenerPendientesValidacion(rol: 'DIRECTOR_CARRERA' | 'DIRECTOR_ACADEMICO' | 'VICERRECTOR_INSTITUCIONAL'): DocenteRatificacionMateria[] {
+    return this.ratificaciones().filter(r => {
       if (rol === 'DIRECTOR_CARRERA') return !r.validacionDirectorCarrera || r.validacionDirectorCarrera.estado === 'PENDIENTE';
       if (rol === 'DIRECTOR_ACADEMICO') return !r.validacionDirectorAcademico || r.validacionDirectorAcademico.estado === 'PENDIENTE';
       return !r.validacionVicerrectorado || r.validacionVicerrectorado.estado === 'PENDIENTE';
     });
+  }
+
+  public validarTodaLaCarrera(rol: 'DIRECTOR_CARRERA' | 'DIRECTOR_ACADEMICO' | 'VICERRECTOR_INSTITUCIONAL'): void {
+    const pendientes = this.obtenerPendientesValidacion(rol);
 
     if (pendientes.length === 0) {
       this.mostrarToast('No hay asignaturas pendientes por validar para este rol en la carrera.');
@@ -6161,6 +6557,14 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
     this.rolValidarCarreraPendiente.set(rol);
     this.cantidadValidarCarreraPendiente.set(pendientes.length);
     this.carreraValidarNombre.set(pendientes[0].carreraNombre || this.filtroCarreraCodigo || pendientes[0].carreraCodigo);
+    if (rol === 'VICERRECTOR_INSTITUCIONAL') {
+      const alteradas = pendientes.filter(r =>
+        r.materiaHabilitada !== false && (r.estadoFinal || r.estadoDefinitivo) === 'NO_RATIFICADO'
+      );
+      this.materiasAlteradasValidarCarrera.set(alteradas);
+    } else {
+      this.materiasAlteradasValidarCarrera.set([]);
+    }
     this.modalValidarCarreraVisible.set(true);
   }
 
@@ -6169,18 +6573,14 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
     this.rolValidarCarreraPendiente.set(null);
     this.cantidadValidarCarreraPendiente.set(0);
     this.carreraValidarNombre.set('');
+    this.materiasAlteradasValidarCarrera.set([]);
   }
 
   public ejecutarValidarTodaLaCarrera(): void {
     const rol = this.rolValidarCarreraPendiente();
     if (!rol) return;
 
-    const pendientes = this.ratificaciones().filter(r => {
-      if (r.acefala || r.estadoDefinitivo === 'DESHABILITADA') return false;
-      if (rol === 'DIRECTOR_CARRERA') return !r.validacionDirectorCarrera || r.validacionDirectorCarrera.estado === 'PENDIENTE';
-      if (rol === 'DIRECTOR_ACADEMICO') return !r.validacionDirectorAcademico || r.validacionDirectorAcademico.estado === 'PENDIENTE';
-      return !r.validacionVicerrectorado || r.validacionVicerrectorado.estado === 'PENDIENTE';
-    });
+    const pendientes = this.obtenerPendientesValidacion(rol);
 
     if (pendientes.length === 0) {
       this.cerrarModalValidarCarrera();
@@ -6203,13 +6603,22 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
         materiaNombre: p.materiaNombre,
         grupoCodigo: p.grupoCodigo || '',
         docenteCi: p.docenteCi || '',
-        docenteNombre: p.docenteNombre || ''
+        docenteNombre: p.docenteNombre || '',
+        semestre: p.semestre,
+        syllabusCourseId: p.syllabusCourseId,
+        tipoGrupo: p.tipoGrupo,
+        pasarAAcefala: rol === 'VICERRECTOR_INSTITUCIONAL'
+          && p.materiaHabilitada !== false
+          && (p.estadoFinal || p.estadoDefinitivo) === 'NO_RATIFICADO'
       }))
     }).subscribe({
       next: res => {
         this.validandoCarrera.set(false);
         this.cerrarModalValidarCarrera();
-        this.mostrarToast(`Se validaron ${res?.validados ?? pendientes.length} asignaturas de la carrera (${rol.replace('_', ' ')}).`);
+        const acefalasMsg = res?.acefalasGeneradas && res.acefalasGeneradas > 0
+          ? ` (${res.acefalasGeneradas} pasaron a ACÉFALA)`
+          : '';
+        this.mostrarToast(`Se validaron ${res?.validados ?? pendientes.length} asignaturas de la carrera (${rol.replace('_', ' ')})${acefalasMsg}.`);
         this.cargarRatificaciones();
       },
       error: err => {
@@ -6257,9 +6666,6 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
     for (const r of this.ratificaciones()) {
       if ((r.sedeCodigo || '').toUpperCase() !== (item.sedeCodigo || '').toUpperCase() ||
           (r.carreraCodigo || '').toUpperCase() !== (item.carreraCodigo || '').toUpperCase()) {
-        continue;
-      }
-      if ((r.materiaCodigo || '').toUpperCase() === (item.materiaCodigo || '').toUpperCase()) {
         continue;
       }
       if (r.materiaHabilitada === false) {
@@ -6595,6 +7001,11 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
       targetMatNom = destObj.materiaNombre;
       targetSem = destObj.semestre;
       targetSyllabus = destObj.syllabusCourseId;
+      if (targetMatCod.toUpperCase() === (r.materiaCodigo || '').toUpperCase()
+          && grupo.toUpperCase() === (r.grupoCodigo || '').toUpperCase()) {
+        this.mostrarToast('No puede reasignar al mismo grupo origen. Seleccione o ingrese un grupo diferente.');
+        return;
+      }
     }
 
     this.guardandoAsignacionAcefalia.set(true);

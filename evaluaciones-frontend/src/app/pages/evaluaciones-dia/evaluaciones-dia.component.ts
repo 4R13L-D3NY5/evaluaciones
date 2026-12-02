@@ -10276,7 +10276,20 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
     const grayHeaderBg = { r: 238, g: 238, b: 238 };
     const grayZebra = { r: 247, g: 247, b: 247 };
 
-    const ordenar = (a: GroupStudentItem, b: GroupStudentItem) => (a.fullName || '').localeCompare(b.fullName || '');
+    const ordenar = (a: GroupStudentItem, b: GroupStudentItem) => {
+      const codA = (a.studentCode || '').trim();
+      const codB = (b.studentCode || '').trim();
+      const numA = /^\d+$/.test(codA);
+      const numB = /^\d+$/.test(codB);
+      if (numA && numB) {
+        const diff = BigInt(codA) - BigInt(codB);
+        if (diff !== 0n) return diff < 0n ? -1 : 1;
+        if (codA.length !== codB.length) return codA.length - codB.length;
+      } else if (numA !== numB) {
+        return numA ? -1 : 1;
+      }
+      return codA.localeCompare(codB, 'es', { numeric: true, sensitivity: 'base' });
+    };
     const habilitados = estudiantes.filter(e => (e.paidInstallments ?? 0) >= cuotaRequerida).sort(ordenar);
     const noHabilitados = estudiantes.filter(e => (e.paidInstallments ?? 0) < cuotaRequerida).sort(ordenar);
 
