@@ -120,7 +120,7 @@ export interface DocenteEvaluacionRow {
 
         <!-- Selector de Pestañas y Reporte -->
         <div class="flex items-center gap-2">
-          @if (!esTalentoHumano()) {
+          @if (!esTalentoHumano() && vistaActiva() === 'evaluaciones') {
             <button 
               type="button" 
               (click)="descargarReporteCarreraPdf()"
@@ -1479,53 +1479,8 @@ export interface DocenteEvaluacionRow {
                 </p>
               </div>
 
-              <!-- Botones de Acción y Partes de Talento Humano -->
+              <!-- Botones de Acción y Validación -->
               <div class="flex flex-wrap items-center gap-2">
-                <!-- Partes de Talento Humano -->
-                <div class="inline-flex items-center gap-1 bg-muted/60 border border-border rounded-xl p-1">
-                  <span class="text-[10px] font-black uppercase text-muted-foreground px-1 hidden md:inline">Partes Talento:</span>
-                  <button 
-                    type="button" 
-                    (click)="descargarParteTalento('RATIFICADOS', 'EXCEL')"
-                    title="Exportar Parte Oficial: Docentes Ratificados (Excel/CSV)"
-                    class="text-emerald-700 dark:text-emerald-300 bg-card hover:bg-emerald-50 dark:hover:bg-emerald-950/40 border border-border hover:border-emerald-300 font-bold text-[11px] py-1 px-2.5 rounded-lg flex items-center gap-1 cursor-pointer transition-all">
-                    <i class="pi pi-check-circle text-emerald-600 text-xs"></i>
-                    <span>Ratificados</span>
-                  </button>
-                  <button 
-                    type="button" 
-                    (click)="descargarParteTalento('OBSERVADOS', 'EXCEL')"
-                    title="Exportar Parte Oficial: Reasignados y Observados (Excel/CSV)"
-                    class="text-amber-700 dark:text-amber-300 bg-card hover:bg-amber-50 dark:hover:bg-amber-950/40 border border-border hover:border-amber-300 font-bold text-[11px] py-1 px-2.5 rounded-lg flex items-center gap-1 cursor-pointer transition-all">
-                    <i class="pi pi-exclamation-triangle text-amber-600 text-xs"></i>
-                    <span>Reasignados</span>
-                  </button>
-                  <button 
-                    type="button" 
-                    (click)="descargarParteTalento('ACEFALIAS', 'EXCEL')"
-                    title="Exportar Parte Oficial: Materias Acéfalas sin Docente (Excel/CSV)"
-                    class="text-rose-700 dark:text-rose-300 bg-card hover:bg-rose-50 dark:hover:bg-rose-950/40 border border-border hover:border-rose-300 font-bold text-[11px] py-1 px-2.5 rounded-lg flex items-center gap-1 cursor-pointer transition-all">
-                    <i class="pi pi-question-circle text-rose-600 text-xs"></i>
-                    <span>Acéfalas</span>
-                  </button>
-                </div>
-
-                <button 
-                  type="button" 
-                  (click)="descargarReporteRatificacionesExcel()"
-                  [disabled]="ratificacionesFiltradas().length === 0"
-                  class="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-bold text-xs py-2 px-3 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50">
-                  <i class="pi pi-file-excel text-emerald-600"></i>
-                  <span>Excel General</span>
-                </button>
-                <button 
-                  type="button" 
-                  (click)="descargarReporteRatificacionesPdf()"
-                  [disabled]="ratificacionesFiltradas().length === 0"
-                  class="bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-bold text-xs py-2 px-3 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50">
-                  <i class="pi pi-file-pdf text-rose-600"></i>
-                  <span>PDF General</span>
-                </button>
                 @if (filtroCarreraCodigo && (puedeEditarValidacion('DIRECTOR_CARRERA') || puedeEditarValidacion('DIRECTOR_ACADEMICO') || puedeEditarValidacion('VICERRECTOR_INSTITUCIONAL'))) {
                   <div class="inline-flex items-center gap-1 bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-1">
                     <span class="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-300 px-1.5 hidden md:inline">Validar Carrera:</span>
@@ -2214,8 +2169,8 @@ export interface DocenteEvaluacionRow {
                             <button 
                               type="button" 
                               (click)="abrirModalObservacion(r, 'DIRECTOR_CARRERA')"
-                              [disabled]="!puedeEditarValidacion('DIRECTOR_CARRERA')"
-                              [title]="(r.validacionDirectorCarrera?.usuarioNombre ? 'Por: ' + r.validacionDirectorCarrera?.usuarioNombre + '\n' : '') + (r.validacionDirectorCarrera?.observacion || 'Click para validar u observar como Director de Carrera')"
+                              [disabled]="!puedeAbrirModalValidacion(r.validacionDirectorCarrera, 'DIRECTOR_CARRERA')"
+                              [title]="(r.validacionDirectorCarrera?.usuarioNombre ? 'Por: ' + r.validacionDirectorCarrera?.usuarioNombre + '\n' : '') + (r.validacionDirectorCarrera?.observacion || (puedeEditarValidacion('DIRECTOR_CARRERA') ? 'Click para validar u observar como Director de Carrera' : 'Click para ver detalle de validación'))"
                               class="w-full px-2 py-1 rounded-lg border text-left flex flex-col gap-0.5 transition-colors cursor-pointer disabled:cursor-default"
                               [class]="r.validacionDirectorCarrera?.estado === 'OBSERVADO' ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 text-rose-700 dark:text-rose-300 font-black' : (r.validacionDirectorCarrera?.estado === 'VALIDADO' ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 text-emerald-700 dark:text-emerald-300 font-bold' : 'bg-muted/40 border-border text-muted-foreground hover:bg-muted')">
                               <div class="w-full flex items-center justify-between gap-1">
@@ -2241,8 +2196,8 @@ export interface DocenteEvaluacionRow {
                             <button 
                               type="button" 
                               (click)="abrirModalObservacion(r, 'DIRECTOR_ACADEMICO')"
-                              [disabled]="!puedeEditarValidacion('DIRECTOR_ACADEMICO')"
-                              [title]="(r.validacionDirectorAcademico?.usuarioNombre ? 'Por: ' + r.validacionDirectorAcademico?.usuarioNombre + '\n' : '') + (r.validacionDirectorAcademico?.observacion || 'Click para validar u observar como Dirección Académica')"
+                              [disabled]="!puedeAbrirModalValidacion(r.validacionDirectorAcademico, 'DIRECTOR_ACADEMICO')"
+                              [title]="(r.validacionDirectorAcademico?.usuarioNombre ? 'Por: ' + r.validacionDirectorAcademico?.usuarioNombre + '\n' : '') + (r.validacionDirectorAcademico?.observacion || (puedeEditarValidacion('DIRECTOR_ACADEMICO') ? 'Click para validar u observar como Dirección Académica' : 'Click para ver detalle de validación'))"
                               class="w-full px-2 py-1 rounded-lg border text-left flex flex-col gap-0.5 transition-colors cursor-pointer disabled:cursor-default"
                               [class]="r.validacionDirectorAcademico?.estado === 'OBSERVADO' ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 text-rose-700 dark:text-rose-300 font-black' : (r.validacionDirectorAcademico?.estado === 'VALIDADO' ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 text-emerald-700 dark:text-emerald-300 font-bold' : 'bg-muted/40 border-border text-muted-foreground hover:bg-muted')">
                               <div class="w-full flex items-center justify-between gap-1">
@@ -2268,8 +2223,8 @@ export interface DocenteEvaluacionRow {
                             <button 
                               type="button" 
                               (click)="abrirModalObservacion(r, 'VICERRECTOR_INSTITUCIONAL')"
-                              [disabled]="!puedeEditarValidacion('VICERRECTOR_INSTITUCIONAL')"
-                              [title]="(r.validacionVicerrectorado?.usuarioNombre ? 'Por: ' + r.validacionVicerrectorado?.usuarioNombre + '\n' : '') + (r.validacionVicerrectorado?.observacion || 'Click para validar u observar como Vicerrectorado')"
+                              [disabled]="!puedeAbrirModalValidacion(r.validacionVicerrectorado, 'VICERRECTOR_INSTITUCIONAL')"
+                              [title]="(r.validacionVicerrectorado?.usuarioNombre ? 'Por: ' + r.validacionVicerrectorado?.usuarioNombre + '\n' : '') + (r.validacionVicerrectorado?.observacion || (puedeEditarValidacion('VICERRECTOR_INSTITUCIONAL') ? 'Click para validar u observar como Vicerrectorado' : 'Click para ver detalle de validación'))"
                               class="w-full px-2 py-1 rounded-lg border text-left flex flex-col gap-0.5 transition-colors cursor-pointer disabled:cursor-default"
                               [class]="r.validacionVicerrectorado?.estado === 'OBSERVADO' ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-300 text-rose-700 dark:text-rose-300 font-black' : (r.validacionVicerrectorado?.estado === 'VALIDADO' ? 'bg-emerald-50 dark:bg-emerald-950/60 border-emerald-300 text-emerald-700 dark:text-emerald-300 font-bold' : 'bg-muted/40 border-border text-muted-foreground hover:bg-muted')">
                               <div class="w-full flex items-center justify-between gap-1">
@@ -2567,17 +2522,17 @@ export interface DocenteEvaluacionRow {
                                 @if (columnasRatificacion()['observaciones']) {
                                   <td class="p-3 text-center">
                                     <div class="inline-flex items-center gap-1 flex-wrap justify-center">
-                                      <button type="button" (click)="abrirModalObservacion(r, 'DIRECTOR_CARRERA')" [disabled]="!puedeEditarValidacion('DIRECTOR_CARRERA')"
+                                      <button type="button" (click)="abrirModalObservacion(r, 'DIRECTOR_CARRERA')" [disabled]="!puedeAbrirModalValidacion(r.validacionDirectorCarrera, 'DIRECTOR_CARRERA')"
                                               [class]="r.validacionDirectorCarrera?.estado === 'OBSERVADO' ? 'bg-rose-50 border-rose-300 text-rose-700' : (r.validacionDirectorCarrera?.estado === 'VALIDADO' ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-muted/50 border-border text-muted-foreground')"
                                               class="px-1.5 py-0.5 rounded border text-[9px] font-bold cursor-pointer disabled:cursor-default">
                                         DC: {{ r.validacionDirectorCarrera?.estado || 'PEND.' }}
                                       </button>
-                                      <button type="button" (click)="abrirModalObservacion(r, 'DIRECTOR_ACADEMICO')" [disabled]="!puedeEditarValidacion('DIRECTOR_ACADEMICO')"
+                                      <button type="button" (click)="abrirModalObservacion(r, 'DIRECTOR_ACADEMICO')" [disabled]="!puedeAbrirModalValidacion(r.validacionDirectorAcademico, 'DIRECTOR_ACADEMICO')"
                                               [class]="r.validacionDirectorAcademico?.estado === 'OBSERVADO' ? 'bg-rose-50 border-rose-300 text-rose-700' : (r.validacionDirectorAcademico?.estado === 'VALIDADO' ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-muted/50 border-border text-muted-foreground')"
                                               class="px-1.5 py-0.5 rounded border text-[9px] font-bold cursor-pointer disabled:cursor-default">
                                         DA: {{ r.validacionDirectorAcademico?.estado || 'PEND.' }}
                                       </button>
-                                      <button type="button" (click)="abrirModalObservacion(r, 'VICERRECTOR_INSTITUCIONAL')" [disabled]="!puedeEditarValidacion('VICERRECTOR_INSTITUCIONAL')"
+                                      <button type="button" (click)="abrirModalObservacion(r, 'VICERRECTOR_INSTITUCIONAL')" [disabled]="!puedeAbrirModalValidacion(r.validacionVicerrectorado, 'VICERRECTOR_INSTITUCIONAL')"
                                               [class]="r.validacionVicerrectorado?.estado === 'OBSERVADO' ? 'bg-rose-50 border-rose-300 text-rose-700' : (r.validacionVicerrectorado?.estado === 'VALIDADO' ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-muted/50 border-border text-muted-foreground')"
                                               class="px-1.5 py-0.5 rounded border text-[9px] font-bold cursor-pointer disabled:cursor-default">
                                         VR: {{ r.validacionVicerrectorado?.estado || 'PEND.' }}
@@ -4211,7 +4166,12 @@ export interface DocenteEvaluacionRow {
             <!-- Modal Header -->
             <div class="p-5 border-b border-border flex items-center justify-between">
               <div>
-                <span class="text-[10px] font-black uppercase tracking-wider text-primary">Validación Oficial por Rol</span>
+                <div class="flex items-center gap-2">
+                  <span class="text-[10px] font-black uppercase tracking-wider text-primary">Validación Oficial por Rol</span>
+                  @if (soloLecturaModalObservacion()) {
+                    <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-muted text-muted-foreground border border-border">Solo lectura</span>
+                  }
+                </div>
                 <h3 class="text-base font-black text-foreground">
                   Validación: {{ rolObservacionSeleccionado().replace('_', ' ') }}
                 </h3>
@@ -4272,22 +4232,24 @@ export interface DocenteEvaluacionRow {
                 <div class="grid grid-cols-2 gap-3">
                   <button 
                     type="button" 
+                    [disabled]="soloLecturaModalObservacion()"
                     (click)="estadoObservacionForm.set('VALIDADO')"
                     [class]="estadoObservacionForm() === 'VALIDADO' 
                       ? 'bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300 font-black shadow-xs' 
                       : 'bg-card border-border text-muted-foreground hover:bg-muted'"
-                    class="p-3 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1">
+                    class="p-3 rounded-xl border text-center transition-all cursor-pointer disabled:cursor-default disabled:opacity-80 flex flex-col items-center gap-1">
                     <i class="pi pi-check-circle text-lg text-emerald-600"></i>
                     <span class="text-xs font-bold">VALIDADO (Sin Obs.)</span>
                   </button>
 
                   <button 
                     type="button" 
+                    [disabled]="soloLecturaModalObservacion()"
                     (click)="estadoObservacionForm.set('OBSERVADO')"
                     [class]="estadoObservacionForm() === 'OBSERVADO' 
                       ? 'bg-rose-500/15 border-rose-500 text-rose-700 dark:text-rose-300 font-black shadow-xs' 
                       : 'bg-card border-border text-muted-foreground hover:bg-muted'"
-                    class="p-3 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1">
+                    class="p-3 rounded-xl border text-center transition-all cursor-pointer disabled:cursor-default disabled:opacity-80 flex flex-col items-center gap-1">
                     <i class="pi pi-exclamation-triangle text-lg text-rose-600"></i>
                     <span class="text-xs font-bold">OBSERVADO</span>
                   </button>
@@ -4303,6 +4265,7 @@ export interface DocenteEvaluacionRow {
                   <textarea 
                     [ngModel]="textoObservacionForm()"
                     (ngModelChange)="textoObservacionForm.set($event)"
+                    [readonly]="soloLecturaModalObservacion()"
                     rows="3" 
                     placeholder="Detalla de forma obligatoria el motivo de la observación, aspectos académicos o requerimientos para el docente..."
                     class="w-full bg-card border border-border rounded-xl p-3 text-xs text-foreground outline-none focus:border-primary placeholder:text-muted-foreground"></textarea>
@@ -4317,13 +4280,15 @@ export interface DocenteEvaluacionRow {
                 <label class="block text-[11px] font-black uppercase text-foreground mb-1">
                   Documento de Respaldo PDF (Opcional)
                 </label>
-                <div class="flex items-center gap-2">
-                  <input 
-                    type="file" 
-                    accept="application/pdf"
-                    (change)="onArchivoPdfChange($event)"
-                    class="block w-full text-xs text-muted-foreground file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer" />
-                </div>
+                @if (!soloLecturaModalObservacion()) {
+                  <div class="flex items-center gap-2">
+                    <input 
+                      type="file" 
+                      accept="application/pdf"
+                      (change)="onArchivoPdfChange($event)"
+                      class="block w-full text-xs text-muted-foreground file:mr-3 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-primary/10 file:text-primary hover:file:bg-primary/20 cursor-pointer" />
+                  </div>
+                }
                 @if (nombreArchivoPdf()) {
                   <div class="mt-1.5 flex items-center justify-between p-2 rounded-lg bg-muted/60 border border-border text-[11px]">
                     <span class="flex items-center gap-1.5 truncate">
@@ -4337,6 +4302,8 @@ export interface DocenteEvaluacionRow {
                       Ver PDF
                     </button>
                   </div>
+                } @else if (soloLecturaModalObservacion()) {
+                  <span class="text-[11px] text-muted-foreground">Sin documento PDF adjunto.</span>
                 }
               </div>
             </div>
@@ -4348,21 +4315,23 @@ export interface DocenteEvaluacionRow {
                 (click)="cerrarModalObservacion()"
                 [disabled]="guardandoObservacionRol()"
                 class="px-4 py-2 rounded-xl bg-card border border-border hover:bg-muted font-bold text-xs text-foreground cursor-pointer transition-colors">
-                Cancelar
+                {{ soloLecturaModalObservacion() ? 'Cerrar' : 'Cancelar' }}
               </button>
-              <button 
-                type="button" 
-                (click)="guardarObservacionRol()"
-                [disabled]="guardandoObservacionRol() || (estadoObservacionForm() === 'OBSERVADO' && textoObservacionForm().trim().length < 5)"
-                class="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xs cursor-pointer transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50">
-                @if (guardandoObservacionRol()) {
-                  <i class="pi pi-spin pi-spinner text-xs"></i>
-                  <span>Guardando...</span>
-                } @else {
-                  <i class="pi pi-check text-xs"></i>
-                  <span>Guardar Validación</span>
-                }
-              </button>
+              @if (!soloLecturaModalObservacion()) {
+                <button 
+                  type="button" 
+                  (click)="guardarObservacionRol()"
+                  [disabled]="guardandoObservacionRol() || (estadoObservacionForm() === 'OBSERVADO' && textoObservacionForm().trim().length < 5)"
+                  class="px-4 py-2 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-black text-xs cursor-pointer transition-colors shadow-xs flex items-center gap-1.5 disabled:opacity-50">
+                  @if (guardandoObservacionRol()) {
+                    <i class="pi pi-spin pi-spinner text-xs"></i>
+                    <span>Guardando...</span>
+                  } @else {
+                    <i class="pi pi-check text-xs"></i>
+                    <span>Guardar Validación</span>
+                  }
+                </button>
+              }
             </div>
           </div>
         </div>
@@ -4897,23 +4866,43 @@ export interface DocenteEvaluacionRow {
                   </div>
                 } @else {
                   @for (c of listaCortes(); track c.id) {
-                    <button
-                      type="button"
+                    <div
+                      role="button"
+                      tabindex="0"
                       (click)="seleccionarCorteDetalle(c.id)"
+                      (keydown.enter)="seleccionarCorteDetalle(c.id)"
                       [class]="corteSeleccionado()?.resumen?.id === c.id ? 'border-primary bg-primary/10' : 'border-border bg-card hover:bg-muted/40'"
-                      class="w-full text-left p-3 rounded-xl border transition-all cursor-pointer space-y-1">
+                      class="w-full text-left p-3 rounded-xl border transition-all cursor-pointer space-y-1.5">
                       <div class="flex items-center justify-between gap-2">
-                        <span class="font-black text-xs text-foreground">{{ c.carreraCodigo }}</span>
-                        <span class="px-2 py-0.5 rounded-full text-[10px] font-black"
-                              [class]="c.versionNumero === 1 ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'">
-                          v{{ c.versionNumero }}
-                        </span>
+                        <span class="font-black text-xs text-foreground truncate">{{ c.carreraCodigo }}</span>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            (click)="$event.stopPropagation(); descargarCorteExcelPorResumen(c)"
+                            title="Descargar reporte de esta versión en Excel (.xlsx)"
+                            class="px-1.5 py-0.5 rounded-md bg-emerald-500/15 hover:bg-emerald-600 text-emerald-700 dark:text-emerald-300 hover:text-white border border-emerald-500/30 text-[10px] font-black inline-flex items-center gap-1 transition-colors cursor-pointer">
+                            <i class="pi pi-file-excel text-[10px]"></i>
+                            <span>XLS</span>
+                          </button>
+                          <button
+                            type="button"
+                            (click)="$event.stopPropagation(); descargarCortePdfPorResumen(c)"
+                            title="Descargar reporte de esta versión en PDF"
+                            class="px-1.5 py-0.5 rounded-md bg-rose-500/15 hover:bg-rose-600 text-rose-700 dark:text-rose-300 hover:text-white border border-rose-500/30 text-[10px] font-black inline-flex items-center gap-1 transition-colors cursor-pointer">
+                            <i class="pi pi-file-pdf text-[10px]"></i>
+                            <span>PDF</span>
+                          </button>
+                          <span class="px-2 py-0.5 rounded-full text-[10px] font-black"
+                                [class]="c.versionNumero === 1 ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300' : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'">
+                            v{{ c.versionNumero }}
+                          </span>
+                        </div>
                       </div>
                       <div class="text-[11px] text-muted-foreground flex items-center justify-between">
                         <span>{{ c.versionNumero === 1 ? 'Línea base (' + c.totalMaterias + ' mat.)' : c.materiasModificadas + ' cambio(s) / ' + c.totalMaterias + ' mat.' }}</span>
                         <span class="font-mono text-[10px]">{{ c.fechaCorte | date:'dd/MM HH:mm' }}</span>
                       </div>
-                    </button>
+                    </div>
                   }
                 }
               </div>
@@ -4951,7 +4940,14 @@ export interface DocenteEvaluacionRow {
                         (click)="descargarCorteSeleccionadoExcel()"
                         class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
                         <i class="pi pi-file-excel text-xs"></i>
-                        <span>Descargar Excel</span>
+                        <span>Descargar XLS</span>
+                      </button>
+                      <button
+                        type="button"
+                        (click)="descargarCorteSeleccionadoPdf()"
+                        class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer">
+                        <i class="pi pi-file-pdf text-xs"></i>
+                        <span>Descargar PDF</span>
                       </button>
                     </div>
                   </div>
@@ -5316,9 +5312,16 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
     return this.auth.usuario()?.rol === 'TALENTO_HUMANO';
   });
 
+  public esVicerrectorInstitucionalUsuario = computed(() => {
+    const u = this.auth.usuario();
+    if (!u || u.rol !== 'VICERRECTOR') return false;
+    const titulo = (u.tituloFirmaEvaluacionDocente || '').trim().toLowerCase();
+    return titulo.includes('vicerrector');
+  });
+
   public esAdminOVicerrector = computed(() => {
     const rol = this.auth.usuario()?.rol;
-    return rol === 'ADMINISTRADOR_SISTEMA' || rol === 'VICERRECTOR';
+    return rol === 'ADMINISTRADOR_SISTEMA' || this.esVicerrectorInstitucionalUsuario();
   });
 
   public esDirectorCarrera = computed(() => {
@@ -5330,6 +5333,17 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
     if (!u) return false;
     return u.rol === 'TALENTO_HUMANO' || u.rol === 'ADMINISTRADOR_SISTEMA' || !!u.puedeModificarRatificacionDocente;
   });
+
+  public soloLecturaModalObservacion = computed(() => !this.puedeEditarValidacion(this.rolObservacionSeleccionado()));
+
+  public puedeAbrirModalValidacion(
+    val: ValidacionRol | null | undefined,
+    nivel: 'DIRECTOR_CARRERA' | 'DIRECTOR_ACADEMICO' | 'VICERRECTOR_INSTITUCIONAL'
+  ): boolean {
+    if (this.puedeEditarValidacion(nivel)) return true;
+    if (!val) return false;
+    return (val.estado && val.estado !== 'PENDIENTE') || !!val.observacion || !!val.adjuntoPdfNombre;
+  }
 
   public puedeEditarValidacion(nivel: 'DIRECTOR_CARRERA' | 'DIRECTOR_ACADEMICO' | 'VICERRECTOR_INSTITUCIONAL'): boolean {
     const u = this.auth.usuario();
@@ -5347,14 +5361,14 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
 
     if (nivel === 'DIRECTOR_ACADEMICO') {
       if (rol === 'ADMINISTRADOR_SISTEMA') return true;
-      if (rol === 'VICERRECTOR' || (rol as string) === 'DIRECTOR_ACADEMICO') {
+      if ((rol === 'VICERRECTOR' && !this.esVicerrectorInstitucionalUsuario()) || (rol as string) === 'DIRECTOR_ACADEMICO') {
         return ventanas ? ventanas.validacionDirectorAcademicoHabilitada !== false : true;
       }
       return false;
     }
 
     if (nivel === 'VICERRECTOR_INSTITUCIONAL') {
-      return rol === 'ADMINISTRADOR_SISTEMA' || rol === 'VICERRECTOR';
+      return rol === 'ADMINISTRADOR_SISTEMA' || this.esVicerrectorInstitucionalUsuario();
     }
 
     return false;
@@ -6412,17 +6426,214 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
   public descargarCorteSeleccionadoExcel(): void {
     const det = this.corteSeleccionado();
     if (!det) return;
-    this.evaluacionService.descargarCorteExcel(det.resumen.id).subscribe({
+    this.descargarCorteExcelPorResumen(det.resumen);
+  }
+
+  public descargarCorteExcelPorResumen(res: CorteVersionResumen): void {
+    this.evaluacionService.descargarCorteExcel(res.id).subscribe({
       next: blob => {
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `CORTE_v${det.resumen.versionNumero}_${det.resumen.carreraCodigo}_${det.resumen.sedeCodigo}.xlsx`;
+        a.download = `CORTE_v${res.versionNumero}_${res.carreraCodigo}_${res.sedeCodigo}.xlsx`;
         a.click();
         window.URL.revokeObjectURL(url);
       },
       error: () => this.mostrarToast('Error al descargar el Excel de la versión.')
     });
+  }
+
+  public descargarCorteSeleccionadoPdf(): void {
+    const det = this.corteSeleccionado();
+    if (!det) return;
+    this.generarPdfCorte(det, this.filtroSoloCambiosCorte());
+  }
+
+  public descargarCortePdfPorResumen(res: CorteVersionResumen): void {
+    const actual = this.corteSeleccionado();
+    if (actual && actual.resumen.id === res.id) {
+      this.generarPdfCorte(actual, false);
+      return;
+    }
+    this.evaluacionService.obtenerDetalleCorte(res.id).subscribe({
+      next: (det: CorteVersionDetalle) => this.generarPdfCorte(det, false),
+      error: () => this.mostrarToast('Error al obtener el detalle para generar el PDF de la versión.')
+    });
+  }
+
+  private generarPdfCorte(det: CorteVersionDetalle, soloCambios: boolean): void {
+    const res = det.resumen;
+    const itemsBase = det.items || [];
+    const filas = (soloCambios && res.versionNumero > 1)
+      ? itemsBase.filter(it => it.cambiado)
+      : itemsBase;
+
+    if (filas.length === 0) {
+      this.mostrarToast('No hay registros para exportar en el PDF de esta versión.');
+      return;
+    }
+
+    const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'letter', compress: true });
+    const pageWidth = 279.4;
+    const pageHeight = 215.9;
+    const margin = 12;
+    const contentWidth = pageWidth - margin * 2;
+    const purple = { r: 49, g: 39, b: 130 };
+    const dark = { r: 24, g: 30, b: 42 };
+    const muted = { r: 100, g: 110, b: 125 };
+    const lightBg = { r: 245, g: 247, b: 251 };
+    const border = { r: 215, g: 222, b: 232 };
+    const green = { r: 16, g: 130, b: 80 };
+    const red = { r: 185, g: 28, b: 28 };
+    const amberBg = { r: 254, g: 243, b: 199 };
+
+    const fechaCorteStr = res.fechaCorte
+      ? new Date(res.fechaCorte).toLocaleDateString('es-ES', {
+          day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+        })
+      : '-';
+    const vistaLabel = (soloCambios && res.versionNumero > 1)
+      ? `Solo Cambios vs v${res.versionNumero - 1} (${filas.length} reg.)`
+      : `Estado Completo (${filas.length} reg.)`;
+
+    const dibujarCabecera = (pagActual: number) => {
+      try {
+        pdf.addImage(UNITEPC_LOGO_PNG, 'PNG', margin, 8, 34, 7.7);
+      } catch (e) {
+        console.warn('Logo error', e);
+      }
+      const textStartX = margin + 38;
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(9.5);
+      pdf.setTextColor(purple.r, purple.g, purple.b);
+      pdf.text('UNIVERSIDAD TÉCNICA PRIVADA COSMOS - UNITEPC', textStartX, 10.5);
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(6.8);
+      pdf.setTextColor(muted.r, muted.g, muted.b);
+      pdf.text('SISTEMA DE EVALUACIÓN ACADÉMICA (SEA) · REPORTE DE VERSIÓN POR CIERRE DE PERÍODO', textStartX, 14);
+
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(9);
+      pdf.setTextColor(dark.r, dark.g, dark.b);
+      pdf.text(`CORTE v${res.versionNumero} — ${res.carreraNombre || res.carreraCodigo} (${res.sedeCodigo} / ${res.gestion})`, textStartX, 18);
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(6.5);
+      pdf.setTextColor(muted.r, muted.g, muted.b);
+      pdf.text(`Generado por: ${res.generadoPor || 'Sistema'} · Fecha corte: ${fechaCorteStr}`, pageWidth - margin, 10.5, { align: 'right' });
+      pdf.text(`${vistaLabel} · Modificadas: ${res.materiasModificadas}/${res.totalMaterias}`, pageWidth - margin, 14.5, { align: 'right' });
+      pdf.text(`Página ${pagActual}`, pageWidth - margin, 18.5, { align: 'right' });
+
+      pdf.setDrawColor(purple.r, purple.g, purple.b);
+      pdf.setLineWidth(0.5);
+      pdf.line(margin, 21.5, pageWidth - margin, 21.5);
+    };
+
+    const colX = {
+      num: margin,
+      cod: margin + 8,
+      mat: margin + 31,
+      doc: margin + 91,
+      nota: margin + 145,
+      est: margin + 159,
+      val: margin + 188,
+      chg: margin + 214
+    };
+
+    const dibujarCabeceraTabla = (currY: number): number => {
+      pdf.setFillColor(lightBg.r, lightBg.g, lightBg.b);
+      pdf.setDrawColor(border.r, border.g, border.b);
+      pdf.setLineWidth(0.2);
+      pdf.rect(margin, currY, contentWidth, 6.5, 'FD');
+
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(6.5);
+      pdf.setTextColor(purple.r, purple.g, purple.b);
+
+      pdf.text('#', colX.num + 2, currY + 4.3);
+      pdf.text('CÓD / GRUPO', colX.cod, currY + 4.3);
+      pdf.text('ASIGNATURA', colX.mat, currY + 4.3);
+      pdf.text('DOCENTE / C.I.', colX.doc, currY + 4.3);
+      pdf.text('NOTA', colX.nota + 6, currY + 4.3, { align: 'center' });
+      pdf.text('ESTADO', colX.est, currY + 4.3);
+      pdf.text('DC / DA / VR', colX.val, currY + 4.3);
+      pdf.text('CAMBIOS VS ANTERIOR', colX.chg, currY + 4.3);
+      return currY + 6.5;
+    };
+
+    let paginaActual = 1;
+    dibujarCabecera(paginaActual);
+    let y = 24.5;
+    y = dibujarCabeceraTabla(y);
+
+    filas.forEach((it, index) => {
+      const matLines = pdf.splitTextToSize(`${it.materiaNombre || ''}${!it.materiaHabilitada ? ' [Deshab.]' : ''}`, 57);
+      const docLines = pdf.splitTextToSize(`${it.docenteNombre || 'SIN DOCENTE'}${it.docenteCi ? ' (CI: ' + it.docenteCi + ')' : ''}`, 51);
+      const chgText = it.cambiado ? (it.detalleCambio || it.tipoCambio || 'Modificado') : (res.versionNumero === 1 ? 'Línea base' : 'Sin cambios');
+      const chgLines = pdf.splitTextToSize(chgText, pageWidth - margin - colX.chg - 1);
+      const maxLines = Math.max(matLines.length, docLines.length, chgLines.length, 1);
+      const rowHeight = Math.max(6.2, maxLines * 3.4 + 2.4);
+
+      if (y + rowHeight > pageHeight - 14) {
+        pdf.addPage();
+        paginaActual++;
+        dibujarCabecera(paginaActual);
+        y = 24.5;
+        y = dibujarCabeceraTabla(y);
+      }
+
+      if (it.cambiado) {
+        pdf.setFillColor(amberBg.r, amberBg.g, amberBg.b);
+        pdf.rect(margin, y, contentWidth, rowHeight, 'F');
+      } else if (index % 2 === 1) {
+        pdf.setFillColor(250, 251, 253);
+        pdf.rect(margin, y, contentWidth, rowHeight, 'F');
+      }
+
+      pdf.setDrawColor(border.r, border.g, border.b);
+      pdf.setLineWidth(0.1);
+      pdf.line(margin, y + rowHeight, margin + contentWidth, y + rowHeight);
+
+      const textY = y + 4;
+      pdf.setFont('helvetica', 'normal');
+      pdf.setFontSize(6.3);
+      pdf.setTextColor(dark.r, dark.g, dark.b);
+
+      pdf.text(String(index + 1), colX.num + 2, textY);
+      pdf.setFont('helvetica', 'bold');
+      pdf.text(`${it.materiaCodigo || ''} ${it.grupoCodigo || ''}`.trim(), colX.cod, textY);
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.text(matLines, colX.mat, textY);
+      pdf.text(docLines, colX.doc, textY);
+
+      pdf.setFont('helvetica', 'bold');
+      pdf.text(it.notaFinal !== null && it.notaFinal !== undefined ? Number(it.notaFinal).toFixed(1) : '0.0', colX.nota + 6, textY, { align: 'center' });
+
+      if (it.acefala) {
+        pdf.setTextColor(red.r, red.g, red.b);
+      } else if (it.estadoDefinitivo === 'RATIFICADO') {
+        pdf.setTextColor(green.r, green.g, green.b);
+      } else {
+        pdf.setTextColor(dark.r, dark.g, dark.b);
+      }
+      pdf.text((it.estadoDefinitivo || '-').slice(0, 18), colX.est, textY);
+
+      pdf.setFont('helvetica', 'normal');
+      pdf.setTextColor(muted.r, muted.g, muted.b);
+      const abrev = (v?: string) => !v ? '-' : (v.startsWith('VAL') ? 'V' : v.startsWith('OBS') ? 'O' : 'P');
+      pdf.text(`${abrev(it.validacionDirectorCarrera)} / ${abrev(it.validacionDirectorAcademico)} / ${abrev(it.validacionVicerrectorado)}`, colX.val, textY);
+
+      pdf.setTextColor(it.cambiado ? 146 : muted.r, it.cambiado ? 64 : muted.g, it.cambiado ? 14 : muted.b);
+      pdf.setFont('helvetica', it.cambiado ? 'bold' : 'normal');
+      pdf.text(chgLines, colX.chg, textY);
+
+      y += rowHeight;
+    });
+
+    pdf.save(`CORTE_v${res.versionNumero}_${res.carreraCodigo}_${res.sedeCodigo}.pdf`);
+    this.mostrarToast(`PDF de versión v${res.versionNumero} generado con éxito.`);
   }
 
   // =========================================================================

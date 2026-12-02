@@ -421,9 +421,15 @@ public class EvaluacionDocenteReportesService {
         // Cargar observaciones multinivel por rol
         List<EvaluacionDocenteValidacionRol> validaciones = validacionRolRepository.findByGestionAndSedeCodigo(gestion, sedeCodigo.trim());
         Map<String, EvaluacionDocenteValidacionRol> valMap = new HashMap<>();
+        Map<String, EvaluacionDocenteValidacionRol> valMapSinCi = new HashMap<>();
         for (EvaluacionDocenteValidacionRol v : validaciones) {
             String key = generarKeyValidacion(v.getCarreraCodigo(), v.getMateriaCodigo(), v.getGrupoCodigo(), v.getDocenteCi(), v.getNivelRol());
             valMap.put(key, v);
+            String keySinCi = generarKeyValidacionSinCi(v.getCarreraCodigo(), v.getMateriaCodigo(), v.getGrupoCodigo(), v.getNivelRol());
+            EvaluacionDocenteValidacionRol previo = valMapSinCi.get(keySinCi);
+            if (previo == null || (v.getActualizadoEn() != null && (previo.getActualizadoEn() == null || v.getActualizadoEn().isAfter(previo.getActualizadoEn())))) {
+                valMapSinCi.put(keySinCi, v);
+            }
         }
 
         for (DocenteRatificacionMateriaDto r : resultado) {
@@ -433,9 +439,9 @@ public class EvaluacionDocenteReportesService {
                 r.setTieneSobrecarga(totalAsig > 2);
             }
 
-            r.setValidacionDirectorCarrera(mapearValidacion(valMap.get(generarKeyValidacion(r.getCarreraCodigo(), r.getMateriaCodigo(), r.getGrupoCodigo(), r.getDocenteCi(), "DIRECTOR_CARRERA")), "DIRECTOR_CARRERA"));
-            r.setValidacionDirectorAcademico(mapearValidacion(valMap.get(generarKeyValidacion(r.getCarreraCodigo(), r.getMateriaCodigo(), r.getGrupoCodigo(), r.getDocenteCi(), "DIRECTOR_ACADEMICO")), "DIRECTOR_ACADEMICO"));
-            r.setValidacionVicerrectorado(mapearValidacion(valMap.get(generarKeyValidacion(r.getCarreraCodigo(), r.getMateriaCodigo(), r.getGrupoCodigo(), r.getDocenteCi(), "VICERRECTOR_INSTITUCIONAL")), "VICERRECTOR_INSTITUCIONAL"));
+            r.setValidacionDirectorCarrera(resolverValidacionPorNivel(valMap, valMapSinCi, r, "DIRECTOR_CARRERA"));
+            r.setValidacionDirectorAcademico(resolverValidacionPorNivel(valMap, valMapSinCi, r, "DIRECTOR_ACADEMICO"));
+            r.setValidacionVicerrectorado(resolverValidacionPorNivel(valMap, valMapSinCi, r, "VICERRECTOR_INSTITUCIONAL"));
         }
 
         // Aplicar filtro si se solicitó
@@ -488,6 +494,43 @@ public class EvaluacionDocenteReportesService {
                 grp != null ? grp.trim().toUpperCase() : "",
                 ci != null ? ci.trim().toUpperCase() : "",
                 nivel != null ? nivel.trim().toUpperCase() : "");
+    }
+
+    private String generarKeyValidacionSinCi(String car, String mat, String grp, String nivel) {
+        return String.format("%s|%s|%s|%s",
+                car != null ? car.trim().toUpperCase() : "",
+                mat != null ? mat.trim().toUpperCase() : "",
+                grp != null ? grp.trim().toUpperCase() : "",
+                nivel != null ? nivel.trim().toUpperCase() : "");
+    }
+
+    private ValidacionRolDto resolverValidacionPorNivel(
+            Map<String, EvaluacionDocenteValidacionRol> valMap,
+            Map<String, EvaluacionDocenteValidacionRol> valMapSinCi,
+            DocenteRatificacionMateriaDto r,
+            String nivel) {
+        EvaluacionDocenteValidacionRol encontrada = valMap.get(
+                generarKeyValidacion(r.getCarreraCodigo(), r.getMateriaCodigo(), r.getGrupoCodigo(), r.getDocenteCi(), nivel));
+        if (encontrada == null) {
+            encontrada = valMapSinCi.get(
+                    generarKeyValidacionSinCi(r.getCarreraCodigo(), r.getMateriaCodigo(), r.getGrupoCodigo(), nivel));
+        }
+        return mapearValidacion(encontrada, nivel);
+    }
+
+    private void validarPermisoNivelRol(UsuarioSistema usuarioAuth, String nivel) {
+        if (usuarioAuth == null || !"VICERRECTOR".equalsIgnoreCase(usuarioAuth.getRolCodigo())) {
+            return;
+        }
+        String titulo = usuarioAuth.getTituloFirmaEvaluacionDocente();
+        String tituloNorm = (titulo != null && !titulo.isBlank()) ? titulo.trim().toLowerCase() : "dirección académica";
+        boolean esVicerrectorInstitucional = tituloNorm.contains("vicerrector");
+        if ("VICERRECTOR_INSTITUCIONAL".equals(nivel) && !esVicerrectorInstitucional) {
+            throw new AccessDeniedException("Tu perfil está configurado como Dirección Académica; solo Vicerrectorado Institucional puede validar este nivel.");
+        }
+        if ("DIRECTOR_ACADEMICO".equals(nivel) && esVicerrectorInstitucional) {
+            throw new AccessDeniedException("Tu perfil está configurado como Vicerrectorado Institucional; este nivel corresponde a Dirección Académica.");
+        }
     }
 
     private ValidacionRolDto mapearValidacion(EvaluacionDocenteValidacionRol v, String nivelRol) {
@@ -560,6 +603,7 @@ public class EvaluacionDocenteReportesService {
         }
 
         UsuarioSistema usuarioAuth = usuarioRepository.findByUsuarioIgnoreCase(authentication.getName()).orElse(null);
+        validarPermisoNivelRol(usuarioAuth, nivel);
         String usuarioNombre = usuarioAuth != null ? usuarioAuth.getNombreCompleto() : authentication.getName();
 
         EvaluacionDocenteValidacionRol entidad = validacionRolRepository
@@ -615,6 +659,7 @@ public class EvaluacionDocenteReportesService {
         }
 
         UsuarioSistema usuarioAuth = usuarioRepository.findByUsuarioIgnoreCase(authentication.getName()).orElse(null);
+        validarPermisoNivelRol(usuarioAuth, nivel);
         String usuarioNombre = usuarioAuth != null ? usuarioAuth.getNombreCompleto() : authentication.getName();
         int validados = 0;
         int acefalasGeneradas = 0;
