@@ -1201,16 +1201,19 @@ public class RolExamenService {
             List<StudentItemDto> estudiantes = unitepcGatewayClient.getStudentsByGroup(groupId);
             if (estudiantes == null || estudiantes.isEmpty()) return;
 
+            java.time.LocalDate fechaExamen = rol.getFecha();
             List<Map<String, Object>> snapshot = new ArrayList<>();
             for (StudentItemDto est : estudiantes) {
                 int paid = est.getPaidInstallments() != null ? est.getPaidInstallments() : 0;
-                boolean habilitado = cuotaRequerida <= 0 || paid >= cuotaRequerida;
+                boolean autVigente = est.tieneAutorizacionFinancieraVigente(fechaExamen);
+                boolean habilitado = est.estaHabilitadoParaCuota(cuotaRequerida, fechaExamen);
                 Map<String, Object> item = new HashMap<>();
                 item.put("studentCode", est.getStudentCode());
                 item.put("fullName", est.getFullName());
                 item.put("paidInstallments", paid);
                 item.put("totalInstallments", est.getTotalInstallments() != null ? est.getTotalInstallments() : 5);
                 item.put("habilitado", habilitado);
+                item.put("autorizacionFinanciera", autVigente);
                 snapshot.add(item);
             }
             Map<String, Object> payload = new HashMap<>();
@@ -1289,6 +1292,7 @@ public class RolExamenService {
         int habilitadosInicial = 0;
         int habilitadosActual = 0;
 
+        java.time.LocalDate fechaExamen = rol.getFecha();
         for (StudentItemDto estudiante : estudiantesActuales) {
             String codigo = estudiante.getStudentCode();
             int cuotasActuales = estudiante.getPaidInstallments() != null ? estudiante.getPaidInstallments() : 0;
@@ -1311,7 +1315,8 @@ public class RolExamenService {
                 cuotasActuales = Math.max(cuotaRequerida > 0 ? cuotaRequerida : 3, 3);
             }
 
-            boolean habilitadoAhora = cuotaRequerida <= 0 || cuotasActuales >= cuotaRequerida;
+            boolean habilitadoAhora = (cuotaRequerida <= 0 || cuotasActuales >= cuotaRequerida)
+                    || estudiante.tieneAutorizacionFinancieraVigente(fechaExamen);
             if (habilitadoAhora) {
                 habilitadosActual++;
             }

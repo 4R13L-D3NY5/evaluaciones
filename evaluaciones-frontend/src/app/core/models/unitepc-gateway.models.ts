@@ -72,6 +72,16 @@ export interface TimeFrame {
   isActive?: boolean;
 }
 
+export interface FinancialAuthorization {
+  studentCode: string;
+  studentName: string;
+  validFrom?: string;
+  validTo?: string;
+  reason?: string;
+  reasonDescription?: string;
+  approved?: boolean;
+}
+
 export interface GroupStudentItem {
   studentCode: string;
   fullName: string;
@@ -80,4 +90,31 @@ export interface GroupStudentItem {
   syllabusCourseId: string;
   paidInstallments?: number;
   totalInstallments?: number;
+  financialAuthorization?: FinancialAuthorization | null;
+}
+
+export function tieneAutorizacionFinancieraVigente(
+  est: Pick<GroupStudentItem, 'financialAuthorization'>,
+  fechaReferenciaIso?: string
+): boolean {
+  const auth = est?.financialAuthorization;
+  if (!auth || auth.approved !== true) return false;
+  const ref = (fechaReferenciaIso && fechaReferenciaIso.trim().length >= 10)
+    ? fechaReferenciaIso.trim().slice(0, 10)
+    : new Date().toISOString().slice(0, 10);
+  const desde = auth.validFrom ? auth.validFrom.trim().slice(0, 10) : '';
+  const hasta = auth.validTo ? auth.validTo.trim().slice(0, 10) : '';
+  if (desde && ref < desde) return false;
+  if (hasta && ref > hasta) return false;
+  return true;
+}
+
+export function estaEstudianteHabilitadoPorFinanzas(
+  est: Pick<GroupStudentItem, 'paidInstallments' | 'financialAuthorization'>,
+  cuotaRequerida: number,
+  fechaReferenciaIso?: string
+): boolean {
+  const paid = est?.paidInstallments ?? 0;
+  if (cuotaRequerida <= 0 || paid >= cuotaRequerida) return true;
+  return tieneAutorizacionFinancieraVigente(est, fechaReferenciaIso);
 }

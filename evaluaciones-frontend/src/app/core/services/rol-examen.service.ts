@@ -176,6 +176,9 @@ export interface ConsultaCuotasEstudianteResponse {
   habilitadoPrimerParcial: boolean;
   habilitadoSegundoParcial: boolean;
   habilitadoExamenFinal: boolean;
+  tieneAutorizacionFinanciera?: boolean;
+  autorizacionMotivo?: string;
+  autorizacionVigencia?: string;
   cuotaRequerida1P: number;
   cuotaRequerida2P: number;
   cuotaRequeridaFinal: number;

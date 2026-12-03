@@ -699,6 +699,7 @@ public class ConsultaEstudianteService {
         Integer paidInstallments = null;
         Integer totalInstallments = 5;
         String origen = "REGISTRO_EVALUACIONES";
+        StudentItemDto matchedStudent = null;
 
         // Probar grupos en el Gateway del SEA
         if (unitepcGatewayClient != null) {
@@ -710,6 +711,7 @@ public class ConsultaEstudianteService {
                         if (students != null) {
                             for (StudentItemDto s : students) {
                                 if (codigoLimpio.equalsIgnoreCase(s.getStudentCode())) {
+                                    matchedStudent = s;
                                     paidInstallments = s.getPaidInstallments() != null ? s.getPaidInstallments() : 0;
                                     totalInstallments = s.getTotalInstallments() != null ? s.getTotalInstallments() : 5;
                                     origen = "GATEWAY_SEA_EN_VIVO";
@@ -783,9 +785,23 @@ public class ConsultaEstudianteService {
             }
         }
 
-        boolean hab1P = req1P <= 0 || paidInstallments >= req1P;
-        boolean hab2P = req2P <= 0 || paidInstallments >= req2P;
-        boolean habFinal = reqFinal <= 0 || paidInstallments >= reqFinal;
+        boolean autFinVigente = matchedStudent != null && matchedStudent.tieneAutorizacionFinancieraVigente(java.time.LocalDate.now());
+        String autMotivo = null;
+        String autVigencia = null;
+        if (autFinVigente && matchedStudent.getFinancialAuthorization() != null) {
+            var fa = matchedStudent.getFinancialAuthorization();
+            String desc = fa.getReasonDescription() != null && !fa.getReasonDescription().isBlank()
+                    ? fa.getReasonDescription().trim()
+                    : (fa.getReason() != null ? fa.getReason().trim() : "Autorización Financiera");
+            autMotivo = (fa.getReason() != null && !fa.getReason().isBlank() && fa.getReasonDescription() != null && !fa.getReasonDescription().isBlank())
+                    ? fa.getReason().trim() + " — " + fa.getReasonDescription().trim()
+                    : desc;
+            autVigencia = (fa.getValidFrom() != null ? fa.getValidFrom() : "") + " al " + (fa.getValidTo() != null ? fa.getValidTo() : "");
+        }
+
+        boolean hab1P = req1P <= 0 || paidInstallments >= req1P || autFinVigente;
+        boolean hab2P = req2P <= 0 || paidInstallments >= req2P || autFinVigente;
+        boolean habFinal = reqFinal <= 0 || paidInstallments >= reqFinal || autFinVigente;
 
         String descripcionCuotas;
         if (paidInstallments == 0) {
@@ -800,7 +816,8 @@ public class ConsultaEstudianteService {
         List<ConsultaCuotasEstudianteResponseDto.MateriaCuotaEstudianteDto> materiasDto = new ArrayList<>();
         for (RolExamen r : roles) {
             int cuotaReqMateria = resolverCuotaHabilitacionRol(r, req1P, req2P, reqFinal);
-            boolean habMateria = cuotaReqMateria <= 0 || paidInstallments >= cuotaReqMateria;
+            boolean autMateriaVigente = matchedStudent != null && matchedStudent.tieneAutorizacionFinancieraVigente(r.getFecha() != null ? r.getFecha() : java.time.LocalDate.now());
+            boolean habMateria = cuotaReqMateria <= 0 || paidInstallments >= cuotaReqMateria || autMateriaVigente;
             materiasDto.add(ConsultaCuotasEstudianteResponseDto.MateriaCuotaEstudianteDto.builder()
                     .rolExamenId(r.getId())
                     .materiaCodigo(r.getMateriaCodigo())
@@ -825,6 +842,9 @@ public class ConsultaEstudianteService {
                 .habilitadoPrimerParcial(hab1P)
                 .habilitadoSegundoParcial(hab2P)
                 .habilitadoExamenFinal(habFinal)
+                .tieneAutorizacionFinanciera(autFinVigente)
+                .autorizacionMotivo(autMotivo)
+                .autorizacionVigencia(autVigencia)
                 .cuotaRequerida1P(req1P)
                 .cuotaRequerida2P(req2P)
                 .cuotaRequeridaFinal(reqFinal)

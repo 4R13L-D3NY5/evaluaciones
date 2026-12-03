@@ -15,7 +15,7 @@ import {
   EstudiantesGatewayService, 
   EstudianteInscrito 
 } from '../../core/services/estudiantes-gateway.service';
-import { BranchOffice, Campus, Career, Course, GroupStudentItem } from '../../core/models/unitepc-gateway.models';
+import { BranchOffice, Campus, Career, Course, GroupStudentItem, estaEstudianteHabilitadoPorFinanzas, tieneAutorizacionFinancieraVigente } from '../../core/models/unitepc-gateway.models';
 import { VarianteCompilada } from '../../core/services/examen-macro-generator.service';
 import { GeneracionTypstService } from '../../core/services/generacion-typst.service';
 import { BancoPreguntasService, BancoPreguntasResponse } from '../../core/services/banco-preguntas.service';
@@ -4608,7 +4608,7 @@ interface CampusDisponible extends Campus {
                       </p>
                     </div>
                     <div class="flex items-center gap-2">
-                      @if (res.origenDatos === 'EN_VIVO_SEA_GATEWAY') {
+                      @if (res.origenDatos === 'GATEWAY_SEA_EN_VIVO' || res.origenDatos === 'EN_VIVO_SEA_GATEWAY') {
                         <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800">
                           <i class="pi pi-bolt text-[9px]"></i> Sincronizado en Vivo (SEA)
                         </span>
@@ -4640,6 +4640,12 @@ interface CampusDisponible extends Campus {
                       <p class="text-xs text-foreground font-medium">
                         {{ res.descripcionCuotas }}
                       </p>
+                      @if (res.tieneAutorizacionFinanciera) {
+                        <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-800 dark:text-sky-300 text-[11px] font-bold">
+                          <i class="pi pi-verified text-xs"></i>
+                          <span>Autorización Financiera Vigente: {{ res.autorizacionMotivo }} ({{ res.autorizacionVigencia }})</span>
+                        </div>
+                      }
                     </div>
 
                     <!-- Progreso visual de cuotas (ej. 1 al 5) -->
@@ -10290,8 +10296,8 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
       }
       return codA.localeCompare(codB, 'es', { numeric: true, sensitivity: 'base' });
     };
-    const habilitados = estudiantes.filter(e => (e.paidInstallments ?? 0) >= cuotaRequerida).sort(ordenar);
-    const noHabilitados = estudiantes.filter(e => (e.paidInstallments ?? 0) < cuotaRequerida).sort(ordenar);
+    const habilitados = estudiantes.filter(e => estaEstudianteHabilitadoPorFinanzas(e, cuotaRequerida, item.fecha)).sort(ordenar);
+    const noHabilitados = estudiantes.filter(e => !estaEstudianteHabilitadoPorFinanzas(e, cuotaRequerida, item.fecha)).sort(ordenar);
 
     // Ajuste dinámico de fila para garantizar hasta 50-60 estudiantes en UNA sola cara
     const totalEstudiantes = estudiantes.length;
@@ -10499,7 +10505,8 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
         // Cuotas
         pdf.rect(curX, y, colTable[4], rowHeight, 'S');
         pdf.setFont('helvetica', 'bold');
-        const cuotasTxt = `${est.paidInstallments ?? 0} / ${est.totalInstallments ?? 5}`;
+        const tieneAut = tieneAutorizacionFinancieraVigente(est, item.fecha);
+        const cuotasTxt = `${est.paidInstallments ?? 0} / ${est.totalInstallments ?? 5}${tieneAut && (est.paidInstallments ?? 0) < cuotaRequerida ? ' (Aut.)' : ''}`;
         pdf.text(cuotasTxt, curX + colTable[4] / 2, y + rowHeight * 0.7, { align: 'center' });
         curX += colTable[4];
 
@@ -10703,7 +10710,8 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
           fullName: e.fullName,
           paidInstallments: e.paidInstallments ?? 0,
           totalInstallments: e.totalInstallments ?? 5,
-          habilitado: (e.paidInstallments ?? 0) >= cuotaRequerida
+          habilitado: estaEstudianteHabilitadoPorFinanzas(e, cuotaRequerida, item.fecha),
+          autorizacionFinanciera: tieneAutorizacionFinancieraVigente(e, item.fecha)
         }))
       };
       const snapshotJson = JSON.stringify(snapshotPayload);

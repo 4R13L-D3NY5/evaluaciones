@@ -24,6 +24,9 @@ public class ConsultaCuotasEstudianteResponseDto {
     private boolean habilitadoPrimerParcial;
     private boolean habilitadoSegundoParcial;
     private boolean habilitadoExamenFinal;
+    private boolean tieneAutorizacionFinanciera;
+    private String autorizacionMotivo;
+    private String autorizacionVigencia;
     private Integer cuotaRequerida1P;
     private Integer cuotaRequerida2P;
     private Integer cuotaRequeridaFinal;
