@@ -159,6 +159,7 @@ public class RolExamenService {
     public RolExamenResponseDto obtenerPorId(String id, Authentication authentication) {
         RolExamen rol = rolExamenRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Rol de examen no encontrado: " + id));
+
         if (authentication != null && !accesoAcademicoService.puedeAcceder(rol, authentication)) {
             throw new org.springframework.security.access.AccessDeniedException("No tienes acceso a esta asignatura o grupo");
         }
@@ -235,6 +236,18 @@ public class RolExamenService {
 
         RolExamen rol = rolExamenRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Rol de examen no encontrado: " + id));
+
+
+        if (dto.getSedeCodigo() != null && rol.getSedeCodigo() != null
+                && !rol.getSedeCodigo().equalsIgnoreCase(dto.getSedeCodigo().trim())) {
+            throw new IllegalArgumentException("No se puede sobrescribir un rol de otra sede ("
+                    + rol.getSedeCodigo() + " vs " + dto.getSedeCodigo() + ").");
+        }
+        if (dto.getCarreraCodigo() != null && rol.getCarreraCodigo() != null
+                && !rol.getCarreraCodigo().equalsIgnoreCase(dto.getCarreraCodigo().trim())) {
+            throw new IllegalArgumentException("No se puede sobrescribir un rol de otra carrera ("
+                    + rol.getCarreraCodigo() + " vs " + dto.getCarreraCodigo() + ").");
+        }
 
         boolean esAdmin = politicaTiempoEvaluacionesService.esAdministrador(authentication);
 
@@ -573,7 +586,8 @@ public class RolExamenService {
             }
         }
         return rolExamenRepository
-                .findTopByMateriaCodigoAndGrupoAndTipoParcialAndEstadoFlujoNotOrderByVersionDesc(
+                .findTopBySedeCodigoAndCarreraCodigoAndMateriaCodigoAndGrupoAndTipoParcialAndEstadoFlujoNotOrderByVersionDesc(
+                        dto.getSedeCodigo(), dto.getCarreraCodigo(),
                         dto.getMateriaCodigo(), dto.getGrupo(), dto.getTipoParcial(), EstadoFlujo.SUSPENDIDO);
     }
 
@@ -599,6 +613,7 @@ public class RolExamenService {
     public void eliminar(String id, Authentication authentication) {
         RolExamen rol = rolExamenRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Rol de examen no encontrado: " + id));
+
 
         if (rol.getEstadoFlujo() != EstadoFlujo.PROGRAMADO && rol.getEstadoFlujo() != EstadoFlujo.VALIDADO) {
             throw new RuntimeException("Solo se puede eliminar un rol de examen en estado PROGRAMADO o VALIDADO");
@@ -705,6 +720,7 @@ public class RolExamenService {
     public RolExamen validarPorBanco(String id, String hash, String usuario) {
         RolExamen rol = rolExamenRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Rol de examen no encontrado: " + id));
+
         EstadoFlujo origen = rol.getEstadoFlujo();
 
         if (origen != EstadoFlujo.PROGRAMADO && origen != EstadoFlujo.VALIDADO) {
@@ -730,6 +746,7 @@ public class RolExamenService {
     public RolExamen validarPorDocumentoSinCartilla(String id, String hash, String usuario) {
         RolExamen rol = rolExamenRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Rol de examen no encontrado: " + id));
+
         if (rol.getModalidad() != ModalidadExamen.PRESENCIAL_SIN_CARTILLA) {
             throw new IllegalStateException("La carga de un documento .doc solo corresponde a exámenes sin cartilla.");
         }
@@ -751,6 +768,7 @@ public class RolExamenService {
     public RolExamen revertirPorEliminacionBanco(String id, String usuario) {
         RolExamen rol = rolExamenRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Rol de examen no encontrado: " + id));
+
         EstadoFlujo origen = rol.getEstadoFlujo();
         if (origen != EstadoFlujo.PROGRAMADO && origen != EstadoFlujo.VALIDADO) {
             throw new RuntimeException("El banco solo se puede eliminar cuando el rol de examen está PROGRAMADO o VALIDADO; estado actual: " + origen.getValor());
@@ -773,6 +791,7 @@ public class RolExamenService {
     public RolExamen revertirPorEliminacionDocumentoSinCartilla(String id, String usuario) {
         RolExamen rol = rolExamenRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Rol de examen no encontrado: " + id));
+
         EstadoFlujo origen = rol.getEstadoFlujo();
         if (origen != EstadoFlujo.PROGRAMADO && origen != EstadoFlujo.VALIDADO) {
             throw new IllegalStateException(
@@ -803,6 +822,7 @@ public class RolExamenService {
                                                     Authentication authentication) {
         RolExamen rol = rolExamenRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Rol de examen no encontrado: " + id));
+
 
         EstadoFlujo origen = rol.getEstadoFlujo();
         EstadoFlujo destino = dto.getNuevoEstado();
@@ -894,6 +914,7 @@ public class RolExamenService {
                                                    Authentication authentication) {
         RolExamen rol = rolExamenRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Rol de examen no encontrado: " + id));
+
         if (authentication != null) {
             accesoAcademicoService.exigirAccesoRol(id, authentication);
         }
@@ -970,6 +991,7 @@ public class RolExamenService {
         RolExamen rol = rolExamenRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Rol de examen no encontrado: " + id));
 
+
         EstadoFlujo origen = rol.getEstadoFlujo();
         if (!ESTADOS_POSTERIORES_A_VALIDADO.contains(origen)) {
             throw new RuntimeException(
@@ -1016,6 +1038,7 @@ public class RolExamenService {
                                                      Authentication authentication) {
         RolExamen rol = rolExamenRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Rol de examen no encontrado: " + id));
+
 
         if (rol.getEstadoFlujo() != EstadoFlujo.VALIDADO) {
             throw new RuntimeException(
@@ -1163,6 +1186,7 @@ public class RolExamenService {
     public void guardarSnapshotEntrega(String id, String snapshotJson) {
         RolExamen rol = rolExamenRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Rol de examen no encontrado: " + id));
+
         rol.setSnapshotEntregaEstudiantesJson(snapshotJson);
         rolExamenRepository.save(rol);
     }
@@ -1171,6 +1195,7 @@ public class RolExamenService {
     public void guardarConciliacionDevolucion(String id, String conciliacionJson) {
         RolExamen rol = rolExamenRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Rol de examen no encontrado: " + id));
+
         rol.setConciliacionDevolucionJson(conciliacionJson);
         rolExamenRepository.save(rol);
     }

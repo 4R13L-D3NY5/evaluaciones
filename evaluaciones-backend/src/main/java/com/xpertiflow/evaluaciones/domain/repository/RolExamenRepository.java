@@ -35,6 +35,11 @@ public interface RolExamenRepository extends JpaRepository<RolExamen, String> {
             String seaGroupId, com.xpertiflow.evaluaciones.domain.enums.TipoParcial tipoParcial,
             EstadoFlujo estadoExcluido);
 
+    Optional<RolExamen> findTopBySedeCodigoAndCarreraCodigoAndMateriaCodigoAndGrupoAndTipoParcialAndEstadoFlujoNotOrderByVersionDesc(
+            String sedeCodigo, String carreraCodigo, String materiaCodigo, String grupo,
+            com.xpertiflow.evaluaciones.domain.enums.TipoParcial tipoParcial,
+            EstadoFlujo estadoExcluido);
+
     Optional<RolExamen> findTopByMateriaCodigoAndGrupoAndTipoParcialAndEstadoFlujoNotOrderByVersionDesc(
             String materiaCodigo, String grupo, com.xpertiflow.evaluaciones.domain.enums.TipoParcial tipoParcial,
             EstadoFlujo estadoExcluido);
