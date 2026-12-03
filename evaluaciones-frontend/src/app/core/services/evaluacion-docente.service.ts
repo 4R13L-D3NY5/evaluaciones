@@ -235,6 +235,21 @@ export class EvaluacionDocenteService {
     );
   }
 
+  public modificarRatificacionPorClave(request: {
+    gestion: string;
+    sedeCodigo: string;
+    carreraCodigo: string;
+    materiaCodigo: string;
+    grupoCodigo?: string;
+    docenteCi?: string;
+    nuevoEstado: 'RATIFICADO' | 'NO_RATIFICADO';
+    motivo: string;
+  }): Observable<DocenteRatificacionMateria> {
+    return this._http.put<DocenteRatificacionMateria>(`${this._baseUrl}/reportes/ratificaciones/modificar-por-clave`, request).pipe(
+      map(r => this._normalizarRatificacion(r))
+    );
+  }
+
   public guardarValidacionRol(request: GuardarValidacionRolRequest, archivoPdf?: File | null): Observable<ValidacionRol> {
     const formData = new FormData();
     Object.keys(request).forEach(key => {

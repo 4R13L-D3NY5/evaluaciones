@@ -992,6 +992,69 @@ public class EvaluacionDocenteReportesService {
                 .build();
     }
 
+    @Transactional
+    public DocenteRatificacionMateriaDto modificarRatificacionPorClave(
+            ModificarRatificacionPorClaveRequestDto dto, Authentication authentication, String ipOrigen) {
+
+        if (authentication == null) {
+            throw new AccessDeniedException("Usuario no autenticado");
+        }
+
+        boolean esAdmin = authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_ADMINISTRADOR_SISTEMA"));
+        boolean esTalento = authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_TALENTO_HUMANO"));
+
+        UsuarioSistema usuarioAuth = usuarioRepository.findByUsuarioIgnoreCase(authentication.getName()).orElse(null);
+        boolean puedeModificar = esAdmin || esTalento || (usuarioAuth != null && usuarioAuth.isPuedeModificarRatificacionDocente());
+
+        if (!puedeModificar) {
+            throw new AccessDeniedException("No tiene permisos para modificar la ratificación de docentes.");
+        }
+
+        String grp = dto.getGrupoCodigo() != null ? dto.getGrupoCodigo().trim() : "";
+        MateriaAsignacionDirector asig = asignacionDirectorRepository
+                .findByGestionAndSedeCodigoAndCarreraCodigoAndMateriaCodigoAndGrupoCodigo(
+                        dto.getGestion(), dto.getSedeCodigo(), dto.getCarreraCodigo(),
+                        dto.getMateriaCodigo(), grp)
+                .orElseThrow(() -> new IllegalArgumentException(
+                        "No se encontró la asignación para modificar ratificación: " + dto.getMateriaCodigo() + " (" + grp + ")"));
+
+        String estadoAnterior = asig.getEstadoRatificacionArrastrado() != null ? asig.getEstadoRatificacionArrastrado() : "RATIFICADO";
+        asig.setEstadoRatificacionArrastrado(dto.getNuevoEstado());
+        asignacionDirectorRepository.save(asig);
+
+        AuditoriaUsuario auditoria = new AuditoriaUsuario();
+        auditoria.setAccion("DOCENTE_RATIFICACION_MODIFICADA");
+        auditoria.setRealizadoPor(authentication.getName());
+        auditoria.setDetalle(String.format("Docente %s en materia reasignada %s (%s - %s) cambio estado de %s a %s. Motivo: %s",
+                asig.getDocenteNombre(), asig.getMateriaNombre(), asig.getMateriaCodigo(), grp, estadoAnterior, dto.getNuevoEstado(), dto.getMotivo().trim()));
+        auditoria.setIpOrigen(ipOrigen != null && !ipOrigen.isBlank() ? ipOrigen : "127.0.0.1");
+        auditoria.setFechaEvento(LocalDateTime.now());
+        auditoriaUsuarioRepository.save(auditoria);
+
+        return DocenteRatificacionMateriaDto.builder()
+                .gestion(asig.getGestion())
+                .sedeCodigo(asig.getSedeCodigo())
+                .carreraCodigo(asig.getCarreraCodigo())
+                .materiaCodigo(asig.getMateriaCodigo())
+                .materiaNombre(asig.getMateriaNombre())
+                .grupoCodigo(asig.getGrupoCodigo())
+                .docenteCi(asig.getDocenteCi())
+                .docenteNombre(asig.getDocenteNombre())
+                .notaDirector(asig.getNotaDirectorArrastrada())
+                .notaEstudiantes(asig.getNotaEstudiantesArrastrada())
+                .notaFinal(asig.getNotaFinalArrastrada())
+                .estadoCalculado(dto.getNuevoEstado())
+                .estadoDefinitivo(dto.getNuevoEstado())
+                .esModificadoManualmente(true)
+                .modificadoPorUsuario(authentication.getName())
+                .modificadoPorNombre(usuarioAuth != null ? usuarioAuth.getNombreCompleto() : authentication.getName())
+                .motivoModificacion(dto.getMotivo().trim())
+                .fechaModificacion(LocalDateTime.now())
+                .build();
+    }
+
     /**
      * Reporte de Cumplimiento de Evaluación Docente por Sede, Carrera y Materia.
      */

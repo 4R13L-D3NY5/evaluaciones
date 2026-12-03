@@ -4663,7 +4663,7 @@ export interface DocenteEvaluacionRow {
 
       <!-- Toast Notificación -->
       @if (toastMessage()) {
-        <div class="fixed bottom-6 right-6 bg-foreground text-background px-5 py-3 rounded-xl shadow-xl flex items-center gap-3 z-50 animate-bounce">
+        <div class="fixed bottom-6 right-6 bg-foreground text-background px-5 py-3 rounded-xl shadow-xl flex items-center gap-3 z-[20000] animate-bounce">
           <i class="pi pi-check-circle text-emerald-400 text-lg"></i>
           <span class="text-xs font-bold">{{ toastMessage() }}</span>
         </div>
@@ -6022,13 +6022,30 @@ export class EvaluacionDocenteComponent implements OnInit, OnDestroy {
       return;
     }
     this.guardandoRatificacion.set(true);
-    this.evaluacionService.modificarRatificacion(item.id, {
-      nuevoEstado: this.nuevoEstadoRatificacion(),
-      motivo: motivo
-    }).subscribe({
+    const req$ = item.id
+      ? this.evaluacionService.modificarRatificacion(item.id, {
+          nuevoEstado: this.nuevoEstadoRatificacion(),
+          motivo: motivo
+        })
+      : this.evaluacionService.modificarRatificacionPorClave({
+          gestion: item.gestion || this.storage.gestionActiva(),
+          sedeCodigo: item.sedeCodigo,
+          carreraCodigo: item.carreraCodigo,
+          materiaCodigo: item.materiaCodigo,
+          grupoCodigo: item.grupoCodigo || '',
+          docenteCi: item.docenteCi || '',
+          nuevoEstado: this.nuevoEstadoRatificacion(),
+          motivo: motivo
+        });
+
+    req$.subscribe({
       next: actualizado => {
         this.guardandoRatificacion.set(false);
-        this.ratificaciones.update(list => list.map(r => r.id === item.id ? actualizado : r));
+        if (item.id) {
+          this.ratificaciones.update(list => list.map(r => r.id === item.id ? actualizado : r));
+        } else {
+          this.cargarRatificaciones();
+        }
 
         // Actualizar reactivamente también en el listado de docentes
         this.docentesTotales.update(docs => docs.map(doc => {

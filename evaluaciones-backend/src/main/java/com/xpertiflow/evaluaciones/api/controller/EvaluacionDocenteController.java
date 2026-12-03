@@ -333,6 +333,17 @@ public class EvaluacionDocenteController {
         return ResponseEntity.ok(evaluacionDocenteReportesService.modificarRatificacion(id, dto, authentication, ipOrigen));
     }
 
+    @PutMapping("/reportes/ratificaciones/modificar-por-clave")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','TALENTO_HUMANO','VICERRECTOR')")
+    @Operation(summary = "Modificar manualmente la ratificación de una materia reasignada o asignada por clave")
+    public ResponseEntity<DocenteRatificacionMateriaDto> modificarRatificacionPorClave(
+            @Valid @RequestBody ModificarRatificacionPorClaveRequestDto dto,
+            Authentication authentication,
+            jakarta.servlet.http.HttpServletRequest request) {
+        String ipOrigen = com.xpertiflow.evaluaciones.infrastructure.security.ClientIpUtil.obtenerIpCliente(request);
+        return ResponseEntity.ok(evaluacionDocenteReportesService.modificarRatificacionPorClave(dto, authentication, ipOrigen));
+    }
+
     @GetMapping("/reportes/cumplimiento")
     @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','VICERRECTOR','TALENTO_HUMANO')")
     @Operation(summary = "Reporte de porcentaje de cumplimiento de evaluación docente por Sede, Carrera y Materia")
