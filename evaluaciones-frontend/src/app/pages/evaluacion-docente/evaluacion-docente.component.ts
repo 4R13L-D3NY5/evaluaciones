@@ -1481,6 +1481,56 @@ export interface DocenteEvaluacionRow {
 
               <!-- Botones de Acción y Validación -->
               <div class="flex flex-wrap items-center gap-2">
+                <!-- Partes de Talento Humano -->
+                <div class="inline-flex items-center gap-1 bg-muted/60 border border-border rounded-xl p-1">
+                  <span class="text-[10px] font-black uppercase text-muted-foreground px-2 hidden sm:inline">Partes Talento:</span>
+                  <button
+                    type="button"
+                    (click)="descargarParteTalento('RATIFICADOS')"
+                    [disabled]="ratificacionesFiltradas().length === 0"
+                    title="Descargar Parte de Ratificados (Excel)"
+                    class="bg-card hover:bg-emerald-50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-bold text-[11px] py-1 px-2.5 rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50">
+                    <i class="pi pi-check-circle text-[10px]"></i>
+                    <span>Ratificados</span>
+                  </button>
+                  <button
+                    type="button"
+                    (click)="descargarParteTalento('OBSERVADOS')"
+                    [disabled]="ratificacionesFiltradas().length === 0"
+                    title="Descargar Parte de Reasignados / Observados (Excel)"
+                    class="bg-card hover:bg-amber-50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 font-bold text-[11px] py-1 px-2.5 rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50">
+                    <i class="pi pi-exclamation-triangle text-[10px]"></i>
+                    <span>Reasignados</span>
+                  </button>
+                  <button
+                    type="button"
+                    (click)="descargarParteTalento('ACEFALIAS')"
+                    [disabled]="ratificacionesFiltradas().length === 0"
+                    title="Descargar Parte de Materias Acéfalas (Excel)"
+                    class="bg-card hover:bg-rose-50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-bold text-[11px] py-1 px-2.5 rounded-lg inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-50">
+                    <i class="pi pi-question-circle text-[10px]"></i>
+                    <span>Acéfalas</span>
+                  </button>
+                </div>
+
+                <!-- Excel General y PDF General -->
+                <button
+                  type="button"
+                  (click)="descargarReporteRatificacionesExcel()"
+                  [disabled]="ratificacionesFiltradas().length === 0"
+                  class="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-bold text-xs py-2 px-3 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50">
+                  <i class="pi pi-file-excel text-emerald-600"></i>
+                  <span>Excel General</span>
+                </button>
+                <button
+                  type="button"
+                  (click)="descargarReporteRatificacionesPdf()"
+                  [disabled]="ratificacionesFiltradas().length === 0"
+                  class="bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 font-bold text-xs py-2 px-3 rounded-xl flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50">
+                  <i class="pi pi-file-pdf text-rose-600"></i>
+                  <span>PDF General</span>
+                </button>
+
                 @if (filtroCarreraCodigo && (puedeEditarValidacion('DIRECTOR_CARRERA') || puedeEditarValidacion('DIRECTOR_ACADEMICO') || puedeEditarValidacion('VICERRECTOR_INSTITUCIONAL'))) {
                   <div class="inline-flex items-center gap-1 bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-1">
                     <span class="text-[10px] font-black uppercase text-emerald-700 dark:text-emerald-300 px-1.5 hidden md:inline">Validar Carrera:</span>
