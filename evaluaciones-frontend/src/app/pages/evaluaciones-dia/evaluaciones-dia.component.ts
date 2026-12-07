@@ -18,7 +18,13 @@ import {
 import { BranchOffice, Campus, Career, Course, GroupStudentItem, estaEstudianteHabilitadoPorFinanzas, tieneAutorizacionFinancieraVigente } from '../../core/models/unitepc-gateway.models';
 import { VarianteCompilada } from '../../core/services/examen-macro-generator.service';
 import { GeneracionTypstService } from '../../core/services/generacion-typst.service';
-import { BancoPreguntasService, BancoPreguntasResponse } from '../../core/services/banco-preguntas.service';
+import {
+  BancoPreguntasService,
+  BancoPreguntasResponse,
+  DiagnosticoBancoItem,
+  DiagnosticoBancosResponse,
+  ReparacionBancosResponse
+} from '../../core/services/banco-preguntas.service';
 import {
   RolExamenService,
   RolExamenResponse,
@@ -227,6 +233,16 @@ interface CampusDisponible extends Campus {
               title="Consultar cuotas canceladas y estado de habilitación de un estudiante por código">
               <i class="pi pi-search"></i>
               <span>Consultar Cuotas Estudiante</span>
+            </button>
+          }
+
+          @if (esAdministradorSistema()) {
+            <button
+              (click)="abrirDiagnosticoBancos()"
+              class="bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs py-2.5 px-3.5 rounded-xl flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
+              title="Diagnóstico y reparación controlada de bancos con desfase de cifrado (solo Administrador)">
+              <i class="pi pi-wrench"></i>
+              <span>Diagnóstico Bancos</span>
             </button>
           }
         </div>
@@ -880,6 +896,23 @@ interface CampusDisponible extends Campus {
 
                         <!-- 6. Historial de Generaciones (Solo ADMINISTRADOR_SISTEMA) -->
                         @if (esAdministradorSistema()) {
+                          @if (item.modalidad !== 'PRESENCIAL_SIN_CARTILLA' && ['Programado', 'Validado'].includes(item.etapa) && bancoPreguntasCargado(item)) {
+                            <div class="relative group/diagBanco">
+                              <button
+                                (click)="abrirDiagnosticoBancoIndividual(item)"
+                                title="Diagnosticar y reparar cifrado de este examen"
+                                aria-label="Diagnosticar y reparar cifrado de este examen"
+                                class="h-7 w-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 flex items-center justify-center cursor-pointer transition-colors shadow-2xs">
+                                <i class="pi pi-wrench text-xs"></i>
+                              </button>
+                              <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/diagBanco:flex flex-col items-center z-50 pointer-events-none">
+                                <span class="bg-slate-900 text-white text-[10px] font-bold py-1 px-2 rounded-lg shadow-lg whitespace-nowrap">
+                                  Diagnosticar / Reparar Cifrado
+                                </span>
+                                <div class="w-2 h-2 bg-slate-900 rotate-45 -mt-1"></div>
+                              </div>
+                            </div>
+                          }
                           <div class="relative group/historialGen">
                             <button
                               (click)="abrirModalHistorialGeneraciones(item)"
@@ -4499,6 +4532,158 @@ interface CampusDisponible extends Campus {
         </div>
       }
 
+      <!-- Modal: Diagnóstico y Reparación de Bancos Cifrados (Solo Admin) -->
+      @if (dialogDiagnosticoBancos()) {
+        <div class="fixed inset-0 bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 animate-fade-in overflow-y-auto">
+          <div class="bg-card border border-border rounded-2xl max-w-4xl w-full shadow-2xl overflow-hidden animate-scale-in my-4 max-h-[92vh] flex flex-col">
+            <div class="bg-gradient-to-r from-slate-900 via-slate-800 to-indigo-950 text-white p-4 flex items-center justify-between gap-3 shrink-0">
+              <div class="flex items-center gap-3">
+                <div class="h-10 w-10 rounded-xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-amber-300">
+                  <i class="pi pi-wrench text-lg"></i>
+                </div>
+                <div>
+                  <h3 class="text-sm font-black tracking-tight">Diagnóstico de Bancos Cifrados (Solo Admin)</h3>
+                  <p class="text-[11px] text-slate-300">Escaneo en solo lectura de bancos vigentes con posible error InvalidTag.</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                (click)="cerrarDiagnosticoBancos()"
+                class="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer transition-colors">
+                <i class="pi pi-times text-xs"></i>
+              </button>
+            </div>
+
+            <div class="p-4 sm:p-5 overflow-y-auto space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3 bg-muted/50 border border-border rounded-xl p-3">
+                <div class="flex flex-wrap items-center gap-3 text-xs">
+                  @if (resultadoDiagnosticoBancos(); as diag) {
+                    <span class="px-2.5 py-1 rounded-lg bg-card border border-border font-bold">
+                      Escaneados: <strong class="font-mono">{{ diag.totalEscaneados }}</strong>
+                    </span>
+                    <span class="px-2.5 py-1 rounded-lg border font-bold"
+                          [class]="diag.totalAfectados > 0 ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-emerald-50 border-emerald-300 text-emerald-800'">
+                      Afectados: <strong class="font-mono">{{ diag.totalAfectados }}</strong>
+                    </span>
+                    @if (diag.totalAfectados > 0) {
+                      <span class="px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 font-bold">
+                        Recuperables: <strong class="font-mono">{{ diag.totalRecuperables }}</strong>
+                      </span>
+                    }
+                  } @else {
+                    <span class="text-muted-foreground font-medium">Presioná "Escanear ahora" para verificar los bancos vigentes.</span>
+                  }
+                </div>
+
+                <button
+                  type="button"
+                  (click)="escanearBancosCifrado()"
+                  [disabled]="cargandoDiagnosticoBancos() || reparandoDiagnosticoBancos()"
+                  class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50">
+                  <i class="pi" [class.pi-spin]="cargandoDiagnosticoBancos()" [class.pi-spinner]="cargandoDiagnosticoBancos()" [class.pi-search]="!cargandoDiagnosticoBancos()"></i>
+                  <span>{{ cargandoDiagnosticoBancos() ? 'Escaneando...' : 'Escanear ahora' }}</span>
+                </button>
+              </div>
+
+              @if (errorDiagnosticoBancos(); as errMsg) {
+                <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
+                  {{ errMsg }}
+                </div>
+              }
+
+              @if (resultadoReparacionBancos(); as rep) {
+                <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs space-y-1.5">
+                  <div class="font-black">
+                    Reparación finalizada: {{ rep.reparados }} reparado(s), {{ rep.omitidos }} omitido(s).
+                  </div>
+                  @for (det of rep.detalles; track det) {
+                    <div class="text-[11px] font-mono">• {{ det }}</div>
+                  }
+                  @for (err of rep.errores; track err) {
+                    <div class="text-[11px] text-rose-700 font-bold">• {{ err }}</div>
+                  }
+                </div>
+              }
+
+              @if (resultadoDiagnosticoBancos(); as diag) {
+                @if (diag.items.length === 0) {
+                  <div class="p-6 text-center rounded-xl border border-emerald-200 bg-emerald-50/60 text-emerald-800 text-xs font-bold">
+                    <i class="pi pi-check-circle text-lg block mb-1.5"></i>
+                    No se detectaron bancos con error InvalidTag en programación vigente.
+                  </div>
+                } @else {
+                  <div class="border border-border rounded-xl overflow-x-auto">
+                    <table class="w-full text-xs text-left">
+                      <thead class="bg-muted/70 text-[10px] uppercase font-black text-muted-foreground">
+                        <tr>
+                          <th class="p-2.5">Sede / Carrera</th>
+                          <th class="p-2.5">Materia / Grupo</th>
+                          <th class="p-2.5">Parcial / Fecha</th>
+                          <th class="p-2.5">Estado</th>
+                          <th class="p-2.5 text-center">Acción</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-border">
+                        @for (it of diag.items; track it.bancoId) {
+                          <tr class="hover:bg-muted/30">
+                            <td class="p-2.5">
+                              <div class="font-black">{{ it.sedeCodigo }}</div>
+                              <div class="text-[10px] text-muted-foreground">{{ it.carreraNombre }}</div>
+                            </td>
+                            <td class="p-2.5">
+                              <div class="font-bold">{{ it.materiaCodigo }} · {{ it.materiaNombre }}</div>
+                              <div class="text-[10px] font-mono text-muted-foreground">Grupo {{ it.grupo }}</div>
+                            </td>
+                            <td class="p-2.5">
+                              <div class="font-bold">{{ it.tipoParcial }}</div>
+                              <div class="text-[10px] font-mono text-muted-foreground">{{ it.fechaDisplay }}</div>
+                            </td>
+                            <td class="p-2.5">
+                              <div class="font-bold">{{ it.estadoFlujo }}</div>
+                              @if (it.estadoVerificacion) {
+                                <div class="text-[10px] text-muted-foreground">Verif: {{ it.estadoVerificacion }}</div>
+                              }
+                            </td>
+                            <td class="p-2.5 text-center">
+                              @if (it.recuperable) {
+                                <button
+                                  type="button"
+                                  (click)="repararBancoIndividual(it)"
+                                  [disabled]="reparandoBancoId() === it.bancoId || cargandoDiagnosticoBancos()"
+                                  class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
+                                  <i class="pi"
+                                     [class.pi-spin]="reparandoBancoId() === it.bancoId"
+                                     [class.pi-spinner]="reparandoBancoId() === it.bancoId"
+                                     [class.pi-wrench]="reparandoBancoId() !== it.bancoId"></i>
+                                  <span>{{ reparandoBancoId() === it.bancoId ? 'Reparando...' : 'Reparar' }}</span>
+                                </button>
+                              } @else {
+                                <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-black">
+                                  Requiere resubida
+                                </span>
+                              }
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                }
+              }
+            </div>
+
+            <div class="p-4 border-t border-border bg-muted/30 flex items-center justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                (click)="cerrarDiagnosticoBancos()"
+                class="px-4 py-2 rounded-xl border border-border bg-card hover:bg-muted text-xs font-bold cursor-pointer">
+                Cerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
       <!-- Modal: Consulta Ágil de Cuotas de Estudiante -->
       @if (dialogConsultaCuotas()) {
         <div class="fixed inset-0 bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 animate-fade-in overflow-y-auto">
@@ -4900,6 +5085,16 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
   public cargandoConsultaCuotas = signal<boolean>(false);
   public resultadoConsultaCuotas = signal<ConsultaCuotasEstudianteResponse | null>(null);
   public errorConsultaCuotas = signal<string | null>(null);
+
+  // Modal de Diagnóstico y Reparación de Bancos Cifrados (Solo Admin)
+  public dialogDiagnosticoBancos = signal<boolean>(false);
+  public cargandoDiagnosticoBancos = signal<boolean>(false);
+  public reparandoDiagnosticoBancos = signal<boolean>(false);
+  public reparandoBancoId = signal<string | null>(null);
+  public rolExamenDiagnosticoSeleccionado = signal<EvaluacionItemUI | null>(null);
+  public resultadoDiagnosticoBancos = signal<DiagnosticoBancosResponse | null>(null);
+  public resultadoReparacionBancos = signal<ReparacionBancosResponse | null>(null);
+  public errorDiagnosticoBancos = signal<string | null>(null);
 
   // Filtros Parametrizados
   public filtroParcial: string = this._configuracionEvaluaciones.resolverParcialDisplayCorto();
@@ -10088,6 +10283,71 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
   public abrirModalConsultaCuotas(): void {
     this.dialogConsultaCuotas.set(true);
     this.errorConsultaCuotas.set(null);
+  }
+
+  public abrirDiagnosticoBancos(): void {
+    if (!this.esAdministradorSistema()) return;
+    this.rolExamenDiagnosticoSeleccionado.set(null);
+    this.dialogDiagnosticoBancos.set(true);
+    this.errorDiagnosticoBancos.set(null);
+    this.resultadoReparacionBancos.set(null);
+    this.escanearBancosCifrado();
+  }
+
+  public abrirDiagnosticoBancoIndividual(item: EvaluacionItemUI): void {
+    if (!this.esAdministradorSistema()) return;
+    this.rolExamenDiagnosticoSeleccionado.set(item);
+    this.dialogDiagnosticoBancos.set(true);
+    this.errorDiagnosticoBancos.set(null);
+    this.resultadoReparacionBancos.set(null);
+    this.escanearBancosCifrado();
+  }
+
+  public cerrarDiagnosticoBancos(): void {
+    this.dialogDiagnosticoBancos.set(false);
+    this.rolExamenDiagnosticoSeleccionado.set(null);
+  }
+
+  public escanearBancosCifrado(): void {
+    if (!this.esAdministradorSistema()) return;
+    this.cargandoDiagnosticoBancos.set(true);
+    this.errorDiagnosticoBancos.set(null);
+    const individual = this.rolExamenDiagnosticoSeleccionado();
+    const obs$ = individual
+      ? this._bancoService.diagnosticarCifradoPorRolAdmin(individual.id)
+      : this._bancoService.diagnosticarCifradoAdmin();
+    obs$.subscribe({
+      next: res => {
+        this.resultadoDiagnosticoBancos.set(res);
+        this.cargandoDiagnosticoBancos.set(false);
+      },
+      error: err => {
+        this.errorDiagnosticoBancos.set(err?.error?.message || 'No se pudo completar el escaneo de bancos.');
+        this.cargandoDiagnosticoBancos.set(false);
+      }
+    });
+  }
+
+  public repararBancoIndividual(item: DiagnosticoBancoItem): void {
+    if (!item.recuperable || this.reparandoBancoId()) return;
+    this.reparandoBancoId.set(item.bancoId);
+    this.reparandoDiagnosticoBancos.set(true);
+    this.errorDiagnosticoBancos.set(null);
+    this._bancoService.repararCifradoAdmin([item.bancoId]).subscribe({
+      next: res => {
+        this.resultadoReparacionBancos.set(res);
+        this.reparandoBancoId.set(null);
+        this.reparandoDiagnosticoBancos.set(false);
+        this.escanearBancosCifrado();
+        this._cargarEvaluaciones();
+        this._mostrarToast(`Examen ${item.materiaCodigo} (${item.grupo}) reparado correctamente.`, 'success');
+      },
+      error: err => {
+        this.errorDiagnosticoBancos.set(err?.error?.message || `No se pudo reparar ${item.materiaCodigo}.`);
+        this.reparandoBancoId.set(null);
+        this.reparandoDiagnosticoBancos.set(false);
+      }
+    });
   }
 
   public cerrarModalConsultaCuotas(): void {

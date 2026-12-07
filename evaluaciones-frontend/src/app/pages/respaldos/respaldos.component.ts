@@ -196,26 +196,16 @@ export class RespaldosComponent implements OnInit, OnDestroy {
   }
 
   public descargarDump(item: Respaldo): void {
-    this.cargando.set(true);
     this.error.set('');
     this.mensaje.set('');
-    this.service.descargarDump(item.id).subscribe({
-      next: blob => {
-        this.cargando.set(false);
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `sea_evaluaciones_${item.id}.dump`;
-        a.click();
-        window.URL.revokeObjectURL(url);
-        this.mensaje.set(`Descarga iniciada: sea_evaluaciones_${item.id}.dump`);
-        this.abrirGuiaDump(item);
-      },
-      error: error => {
-        this.cargando.set(false);
-        this.mostrarError(error);
-      }
-    });
+    const a = document.createElement('a');
+    a.href = `/api/backups/${encodeURIComponent(item.id)}/dump`;
+    a.download = `sea_evaluaciones_${item.id}.dump`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    this.mensaje.set(`Descarga iniciada en el navegador: sea_evaluaciones_${item.id}.dump`);
+    this.abrirGuiaDump(item);
   }
   public async eliminar(item: Respaldo): Promise<void> {
     if (await this.feedback.confirmar('¿Eliminar la copia local? La copia externa ya fue verificada.', 'Eliminar copia local', 'warning', 'Eliminar')) {

@@ -2,7 +2,11 @@ package com.xpertiflow.evaluaciones.api.controller;
 
 import com.xpertiflow.evaluaciones.api.dto.banco.BancoPreguntasResponseDto;
 import com.xpertiflow.evaluaciones.api.dto.banco.CargaBancoResponseDto;
+import com.xpertiflow.evaluaciones.api.dto.banco.DiagnosticoBancosResponseDto;
+import com.xpertiflow.evaluaciones.api.dto.banco.ReparacionBancosRequestDto;
+import com.xpertiflow.evaluaciones.api.dto.banco.ReparacionBancosResponseDto;
 import com.xpertiflow.evaluaciones.application.banco.BancoPreguntasService;
+import com.xpertiflow.evaluaciones.application.banco.DiagnosticoBancosService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +23,32 @@ import org.springframework.web.multipart.MultipartFile;
 public class BancoPreguntasController {
 
     private final BancoPreguntasService bancoPreguntasService;
+    private final DiagnosticoBancosService diagnosticoBancosService;
+
+    @GetMapping("/admin/diagnostico-cifrado")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA')")
+    @Operation(summary = "Diagnóstico solo lectura de bancos cuyo cifrado AES-GCM no coincide con el rol actual")
+    public ResponseEntity<DiagnosticoBancosResponseDto> diagnosticarCifrado() {
+        return ResponseEntity.ok(diagnosticoBancosService.diagnosticar());
+    }
+
+    @GetMapping("/admin/diagnostico-cifrado/{rolExamenId}")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA')")
+    @Operation(summary = "Diagnóstico solo lectura del cifrado AES-GCM para un examen específico")
+    public ResponseEntity<DiagnosticoBancosResponseDto> diagnosticarCifradoPorRol(@PathVariable String rolExamenId) {
+        return ResponseEntity.ok(diagnosticoBancosService.diagnosticarPorRol(rolExamenId));
+    }
+
+    @PostMapping("/admin/reparar-cifrado")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA')")
+    @Operation(summary = "Re-cifra bancos recuperables usando su contexto previo y normaliza estado si corresponde")
+    public ResponseEntity<ReparacionBancosResponseDto> repararCifrado(
+            @RequestBody(required = false) ReparacionBancosRequestDto request,
+            Authentication authentication) {
+        return ResponseEntity.ok(diagnosticoBancosService.reparar(
+                request != null ? request.getBancoIds() : null,
+                authentication != null ? authentication.getName() : "ADMIN"));
+    }
 
     @GetMapping("/{rolExamenId}")
     @PreAuthorize("@accesoAcademicoService.puedeAccederRol(#rolExamenId, authentication)")

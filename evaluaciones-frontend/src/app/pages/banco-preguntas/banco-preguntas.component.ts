@@ -5054,7 +5054,7 @@ export class BancoPreguntasComponent implements OnInit {
       }
 
       const data = new Uint8Array(arrayBuffer);
-      const workbook = XLSX.read(data, { type: 'array' });
+      const workbook = XLSX.read(data, { type: 'array', cellStyles: false, cellHTML: false, cellNF: false });
 
       // El formato oficial exige una hoja llamada Banco; no se usa una hoja alternativa.
       const sheetName = workbook.SheetNames.find(s => this.normalizarEncabezadoExcel(s) === 'banco');
@@ -5063,6 +5063,7 @@ export class BancoPreguntasComponent implements OnInit {
         return;
       }
       const worksheet = workbook.Sheets[sheetName];
+      this.compactarRangoWorksheet(worksheet);
 
       const erroresEncabezado = this.validarEncabezadosExcel(worksheet);
       if (erroresEncabezado.length > 0) {
@@ -5070,8 +5071,8 @@ export class BancoPreguntasComponent implements OnInit {
         return;
       }
 
-      // Convertir a JSON plano
-      const rows: any[] = XLSX.utils.sheet_to_json(worksheet, { defval: '', raw: false, blankrows: true });
+      // Convertir a JSON plano (sin filas vacías para evitar cuelgues cuando Excel formatea hasta la fila 1,048,576)
+      const rows: any[] = XLSX.utils.sheet_to_json(worksheet, { defval: '', raw: false, blankrows: false });
 
       if (rows.length === 0) {
         this._mostrarToast('El archivo no contiene filas con datos en la hoja Banco.', 'error');
@@ -5081,16 +5082,20 @@ export class BancoPreguntasComponent implements OnInit {
       const preguntasParsed: PreguntaValidada[] = [];
 
       rows.forEach((row, index) => {
-        // Encontrar valor de forma flexible (mayúsculas o minúsculas)
+        const normRow: Record<string, string> = {};
+        for (const rk of Object.keys(row)) {
+          const val = row[rk];
+          if (val !== undefined && val !== null) {
+            const s = String(val).trim();
+            if (s !== '') {
+              normRow[rk.toLowerCase().trim()] = s;
+            }
+          }
+        }
         const getVal = (keys: string[]) => {
           for (const k of keys) {
-            if (row[k] !== undefined && row[k] !== null && String(row[k]).trim() !== '') {
-              return String(row[k]).trim();
-            }
-            const foundKey = Object.keys(row).find(rk => rk.toLowerCase().trim() === k.toLowerCase().trim());
-            if (foundKey && row[foundKey] !== undefined && String(row[foundKey]).trim() !== '') {
-              return String(row[foundKey]).trim();
-            }
+            const v = normRow[k.toLowerCase().trim()];
+            if (v !== undefined && v !== '') return v;
           }
           return '';
         };
@@ -5378,11 +5383,37 @@ export class BancoPreguntasComponent implements OnInit {
     }
   }
 
+  private compactarRangoWorksheet(worksheet: XLSX.WorkSheet): void {
+    const ref = worksheet['!ref'];
+    if (!ref) return;
+    const rango = XLSX.utils.decode_range(ref);
+    let maxR = rango.s.r;
+    let maxC = rango.s.c;
+    for (const addr of Object.keys(worksheet)) {
+      if (addr.startsWith('!')) continue;
+      const cell = worksheet[addr];
+      if (!cell || cell.v === undefined || cell.v === null || String(cell.v).trim() === '') continue;
+      const pos = XLSX.utils.decode_cell(addr);
+      if (pos.r > maxR) maxR = pos.r;
+      if (pos.c > maxC) maxC = pos.c;
+    }
+    worksheet['!ref'] = XLSX.utils.encode_range({
+      s: { r: rango.s.r, c: rango.s.c },
+      e: { r: maxR, c: Math.min(maxC, 50) }
+    });
+  }
+
   private validarEncabezadosExcel(worksheet: XLSX.WorkSheet): string[] {
     const errores: string[] = [];
     const rango = worksheet['!ref'];
     if (!rango) return ['La hoja Banco no tiene un rango de datos válido.'];
-    const filas = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '', raw: false }) as unknown[][];
+    const decoded = XLSX.utils.decode_range(rango);
+    const filas = XLSX.utils.sheet_to_json(worksheet, {
+      header: 1,
+      range: { s: { r: decoded.s.r, c: decoded.s.c }, e: { r: decoded.s.r, c: decoded.e.c } },
+      defval: '',
+      raw: false
+    }) as unknown[][];
     const encabezado = filas[0] || [];
     const columnas = new Set<string>();
     encabezado.forEach(valor => {

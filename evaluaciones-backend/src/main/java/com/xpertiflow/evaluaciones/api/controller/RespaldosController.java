@@ -53,8 +53,16 @@ public class RespaldosController {
     @GetMapping(value = "/{id}/dump", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
     public ResponseEntity<Resource> descargarDump(@PathVariable String id) {
         Resource resource = service.descargarDump(id);
-        return ResponseEntity.ok()
+        ResponseEntity.BodyBuilder builder = ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"sea_evaluaciones_" + id + ".dump\"")
-                .body(resource);
+                .header(HttpHeaders.CACHE_CONTROL, "no-store, no-transform");
+        try {
+            long len = resource.contentLength();
+            if (len >= 0) {
+                builder.contentLength(len);
+            }
+        } catch (java.io.IOException ignored) {
+        }
+        return builder.body(resource);
     }
 }

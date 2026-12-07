@@ -94,4 +94,66 @@ export class BancoPreguntasService {
       })
     );
   }
+
+  public diagnosticarCifradoAdmin(): Observable<DiagnosticoBancosResponse> {
+    return this._http.get<DiagnosticoBancosResponse>(`${this._baseUrl}/admin/diagnostico-cifrado`).pipe(
+      catchError(err => {
+        console.error('[BancoPreguntasService] Error al diagnosticar cifrado de bancos:', err);
+        return throwError(() => err);
+      })
+    );
+  }
+
+  public diagnosticarCifradoPorRolAdmin(rolExamenId: string): Observable<DiagnosticoBancosResponse> {
+    return this._http.get<DiagnosticoBancosResponse>(`${this._baseUrl}/admin/diagnostico-cifrado/${rolExamenId}`).pipe(
+      catchError(err => {
+        console.error(`[BancoPreguntasService] Error al diagnosticar cifrado del rol ${rolExamenId}:`, err);
+        return throwError(() => err);
+      })
+    );
+  }
+
+  public repararCifradoAdmin(bancoIds?: string[]): Observable<ReparacionBancosResponse> {
+    return this._http.post<ReparacionBancosResponse>(
+      `${this._baseUrl}/admin/reparar-cifrado`,
+      { bancoIds: bancoIds ?? null }
+    ).pipe(
+      catchError(err => {
+        console.error('[BancoPreguntasService] Error al reparar cifrado de bancos:', err);
+        return throwError(() => err);
+      })
+    );
+  }
+}
+
+export interface DiagnosticoBancoItem {
+  bancoId: string;
+  rolExamenId: string;
+  sedeCodigo: string;
+  sedeNombre: string;
+  carreraNombre: string;
+  materiaCodigo: string;
+  materiaNombre: string;
+  grupo: string;
+  tipoParcial: string;
+  fechaDisplay: string;
+  estadoFlujo: string;
+  estadoVerificacion: string | null;
+  recuperable: boolean;
+  rolExamenIdOrigen: string | null;
+  detalleError: string | null;
+}
+
+export interface DiagnosticoBancosResponse {
+  totalEscaneados: number;
+  totalAfectados: number;
+  totalRecuperables: number;
+  items: DiagnosticoBancoItem[];
+}
+
+export interface ReparacionBancosResponse {
+  reparados: number;
+  omitidos: number;
+  errores: string[];
+  detalles: string[];
 }
