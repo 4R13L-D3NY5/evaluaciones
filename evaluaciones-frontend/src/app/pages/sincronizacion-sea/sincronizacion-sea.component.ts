@@ -11,7 +11,11 @@ import {
   SincronizacionNotasSeaReporte,
   DiscrepanciaGrupoItem,
   DiscrepanciaGrupoReporte,
-  TrasladoCalificacionesResultado
+  TrasladoCalificacionesResultado,
+  ConsolidacionPracticosReporte,
+  ConsolidacionTeoricoItem,
+  ConsolidacionEstudianteDetalle,
+  MigrarPracticosATeoricoResultado
 } from '../../core/models/sincronizacion-sea.models';
 import { BranchOffice, Career } from '../../core/models/unitepc-gateway.models';
 
@@ -45,6 +49,16 @@ import { BranchOffice, Career } from '../../core/models/unitepc-gateway.models';
             class="px-3.5 py-2 rounded-xl border border-border bg-card hover:bg-muted text-xs font-bold text-foreground flex items-center gap-2 cursor-pointer disabled:opacity-50 transition-colors">
             <i class="pi pi-refresh text-xs" [class.pi-spin]="cargandoGrupos()"></i>
             <span>Actualizar</span>
+          </button>
+
+          <button
+            type="button"
+            (click)="abrirModalPracticosATeorico()"
+            [disabled]="cargandoGrupos() || !filtroSedeCodigo()"
+            class="px-3.5 py-2 rounded-xl border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-xs font-bold text-indigo-800 dark:text-indigo-200 flex items-center gap-2 cursor-pointer disabled:opacity-50 transition-colors"
+            title="Detectar asignaturas con grupo teórico cuyo examen se tomó en grupos prácticos (PA/PS) de esta sede">
+            <i class="pi pi-sitemap text-xs"></i>
+            <span>Prácticos → Teórico (PA/PS)</span>
           </button>
 
           <button
@@ -1080,6 +1094,225 @@ import { BranchOffice, Career } from '../../core/models/unitepc-gateway.models';
           </div>
         </div>
       }
+
+      <!-- MODAL: CONSOLIDACIÓN DE GRUPOS PRÁCTICOS (PA/PS) HACIA TEÓRICO (TA) -->
+      @if (dialogPracticosATeorico()) {
+        <div class="fixed inset-0 bg-slate-900/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 z-50 animate-fade-in overflow-y-auto">
+          <div class="bg-card border border-border rounded-2xl max-w-6xl w-full shadow-2xl overflow-hidden animate-scale-in my-4 max-h-[94vh] flex flex-col">
+            <div class="bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-900 text-white p-4 flex items-center justify-between gap-3 shrink-0">
+              <div class="flex items-center gap-3">
+                <div class="h-10 w-10 rounded-xl bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-indigo-300">
+                  <i class="pi pi-sitemap text-lg"></i>
+                </div>
+                <div>
+                  <h3 class="text-sm font-black tracking-tight">Consolidación de Notas: Prácticos (PA/PS) → Teórico (TA)</h3>
+                  <p class="text-[11px] text-slate-300">
+                    Sede: <strong>{{ nombreSedeActual() }}</strong> · Carrera: <strong>{{ nombreCarreraActual() }}</strong> · Análisis estricto dentro de la misma sede.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                (click)="cerrarModalPracticosATeorico()"
+                class="h-8 w-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer transition-colors">
+                <i class="pi pi-times text-xs"></i>
+              </button>
+            </div>
+
+            <div class="p-4 sm:p-5 overflow-y-auto space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3 bg-muted/40 border border-border rounded-xl p-3">
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                  @if (reportePracticos(); as rep) {
+                    <span class="px-2.5 py-1 rounded-lg bg-card border border-border font-bold">
+                      Teóricos detectados: <strong class="font-mono">{{ rep.totalTeoricosAnalizados }}</strong>
+                    </span>
+                    <span class="px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">
+                      1:1 Exactos: <strong class="font-mono">{{ rep.totalExactos1a1 }}</strong>
+                    </span>
+                    <span class="px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 text-sky-800 font-bold">
+                      N:1 Completos: <strong class="font-mono">{{ rep.totalNa1Completos }}</strong>
+                    </span>
+                    <span class="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-800 font-bold">
+                      Con faltantes/sobrantes: <strong class="font-mono">{{ rep.totalConDiscrepancias }}</strong>
+                    </span>
+                  }
+                </div>
+                <button
+                  type="button"
+                  (click)="ejecutarDeteccionPracticosATeorico()"
+                  [disabled]="cargandoPracticos()"
+                  class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50">
+                  <i class="pi" [class.pi-spin]="cargandoPracticos()" [class.pi-spinner]="cargandoPracticos()" [class.pi-refresh]="!cargandoPracticos()"></i>
+                  <span>{{ cargandoPracticos() ? 'Analizando sede...' : 'Re-analizar' }}</span>
+                </button>
+              </div>
+
+              @if (errorPracticos(); as errP) {
+                <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
+                  {{ errP }}
+                </div>
+              }
+
+              @if (resultadoMigracionPracticos(); as resMig) {
+                <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs space-y-1">
+                  <div class="font-black">
+                    Migración aplicada a {{ resMig.grupoTeorico }}: {{ resMig.migrados }} nota(s) copiadas, {{ resMig.omitidos }} omitida(s).
+                  </div>
+                  @for (err of resMig.errores; track err) {
+                    <div class="text-[11px] text-rose-700 font-bold">• {{ err }}</div>
+                  }
+                </div>
+              }
+
+              @if (reportePracticos(); as rep) {
+                @if (rep.items.length === 0) {
+                  <div class="p-6 text-center rounded-xl border border-border bg-muted/20 text-xs text-muted-foreground font-semibold">
+                    No se encontraron asignaturas con examen rendido en grupos prácticos pendientes de consolidar en esta sede/filtro.
+                  </div>
+                } @else {
+                  <div class="border border-border rounded-xl overflow-x-auto">
+                    <table class="w-full text-xs text-left">
+                      <thead class="bg-muted/70 text-[10px] uppercase font-black text-muted-foreground">
+                        <tr>
+                          <th class="p-2.5">Asignatura / Teórico</th>
+                          <th class="p-2.5">Prácticos con notas</th>
+                          <th class="p-2.5 text-center">Cobertura</th>
+                          <th class="p-2.5 text-center">Diagnóstico</th>
+                          <th class="p-2.5 text-center">Acciones</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-border">
+                        @for (it of rep.items; track it.rolTeoricoId) {
+                          <tr [class]="itemReportePracticos()?.rolTeoricoId === it.rolTeoricoId ? 'hover:bg-muted/30 bg-indigo-50/40' : 'hover:bg-muted/30'">
+                            <td class="p-2.5">
+                              <div class="font-black">{{ it.materiaCodigo }} · {{ it.materiaNombre }}</div>
+                              <div class="text-[11px] text-muted-foreground">
+                                Teórico: <strong class="text-foreground">{{ it.grupoTeorico }}</strong> ({{ it.totalInscritosTeorico }} inscritos) · {{ it.tipoParcial }}
+                              </div>
+                            </td>
+                            <td class="p-2.5">
+                              <div class="flex flex-wrap gap-1">
+                                @for (p of it.practicosOrigen; track p.rolPracticoId) {
+                                  <span class="px-2 py-0.5 rounded-md bg-muted border border-border text-[10px] font-bold">
+                                    {{ p.grupo }} ({{ p.coincidenConTeorico }}/{{ p.totalCalificados }})
+                                  </span>
+                                }
+                              </div>
+                            </td>
+                            <td class="p-2.5 text-center font-mono text-[11px]">
+                              <span class="text-emerald-700 font-bold">{{ it.totalCubiertos }} ok</span>
+                              @if (it.totalFaltantes > 0) {
+                                <span class="text-rose-700 font-bold ml-1.5">· {{ it.totalFaltantes }} falt.</span>
+                              }
+                              @if (it.totalSobrantes > 0) {
+                                <span class="text-amber-700 font-bold ml-1.5">· {{ it.totalSobrantes }} sobr.</span>
+                              }
+                            </td>
+                            <td class="p-2.5 text-center">
+                              @if (it.casoConsolidacion === 'EXACTO_1_A_1') {
+                                <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">1:1 Exacto</span>
+                              } @else if (it.casoConsolidacion === 'N_A_1_COMPLETO') {
+                                <span class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[10px] font-black">N:1 Completo</span>
+                              } @else {
+                                <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">Faltantes / Sobrantes</span>
+                              }
+                            </td>
+                            <td class="p-2.5 text-center">
+                              <div class="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  (click)="seleccionarItemReportePracticos(it)"
+                                  class="px-2.5 py-1 rounded-lg border border-border bg-card hover:bg-muted text-[11px] font-bold cursor-pointer">
+                                  Ver Reporte
+                                </button>
+                                <button
+                                  type="button"
+                                  (click)="migrarNotasPracticoATeorico(it)"
+                                  [disabled]="migrandoPracticos() || it.totalCubiertos === 0"
+                                  class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black cursor-pointer disabled:opacity-50">
+                                  Migrar ({{ it.totalCubiertos }})
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                }
+              }
+
+              <!-- DETALLE DE FALTANTES / SOBRANTES / CUBIERTOS DEL GRUPO SELECCIONADO -->
+              @if (itemReportePracticos(); as sel) {
+                <div class="border border-indigo-200 dark:border-indigo-800 rounded-xl p-4 bg-muted/20 space-y-3">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 class="text-xs font-black text-foreground">
+                        Reporte de Cruce: {{ sel.materiaCodigo }} · {{ sel.grupoTeorico }} ({{ sel.sedeCodigo }})
+                      </h4>
+                      <p class="text-[11px] text-muted-foreground">
+                        Mostrando ubicación exacta dentro de {{ sel.sedeCodigo }} para estudiantes faltantes o sobrantes.
+                      </p>
+                    </div>
+                    <div class="inline-flex items-center gap-1 bg-card border border-border rounded-lg p-1 text-[11px] font-bold">
+                      <button type="button" (click)="filtroDetallePracticos.set('TODOS')" [class.bg-primary]="filtroDetallePracticos() === 'TODOS'" [class.text-white]="filtroDetallePracticos() === 'TODOS'" class="px-2 py-0.5 rounded cursor-pointer">Todos</button>
+                      <button type="button" (click)="filtroDetallePracticos.set('FALTANTE')" [class.bg-rose-600]="filtroDetallePracticos() === 'FALTANTE'" [class.text-white]="filtroDetallePracticos() === 'FALTANTE'" class="px-2 py-0.5 rounded cursor-pointer">Faltantes ({{ sel.totalFaltantes }})</button>
+                      <button type="button" (click)="filtroDetallePracticos.set('SOBRANTE')" [class.bg-amber-600]="filtroDetallePracticos() === 'SOBRANTE'" [class.text-white]="filtroDetallePracticos() === 'SOBRANTE'" class="px-2 py-0.5 rounded cursor-pointer">Sobrantes ({{ sel.totalSobrantes }})</button>
+                      <button type="button" (click)="filtroDetallePracticos.set('CUBIERTO')" [class.bg-emerald-600]="filtroDetallePracticos() === 'CUBIERTO'" [class.text-white]="filtroDetallePracticos() === 'CUBIERTO'" class="px-2 py-0.5 rounded cursor-pointer">Cubiertos ({{ sel.totalCubiertos }})</button>
+                    </div>
+                  </div>
+
+                  <div class="border border-border rounded-lg overflow-x-auto max-h-64 overflow-y-auto bg-card">
+                    <table class="w-full text-xs text-left">
+                      <thead class="bg-muted/70 text-[10px] uppercase font-black text-muted-foreground sticky top-0">
+                        <tr>
+                          <th class="p-2">Código</th>
+                          <th class="p-2">Estudiante</th>
+                          <th class="p-2 text-center">Estado</th>
+                          <th class="p-2 text-center">Nota /100</th>
+                          <th class="p-2">Origen / Dónde está</th>
+                          <th class="p-2">Acción / Destino</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-border">
+                        @for (est of detallesFiltradosPracticos(); track est.codigoEstudiante + est.estadoCruce) {
+                          <tr>
+                            <td class="p-2 font-mono font-bold">{{ est.codigoEstudiante }}</td>
+                            <td class="p-2 font-semibold">{{ est.nombreCompleto }}</td>
+                            <td class="p-2 text-center">
+                              @if (est.estadoCruce === 'CUBIERTO') {
+                                <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black">Cubierto</span>
+                              } @else if (est.estadoCruce === 'FALTANTE') {
+                                <span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-black">Faltante</span>
+                              } @else {
+                                <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">Sobrante</span>
+                              }
+                            </td>
+                            <td class="p-2 text-center font-mono font-bold">
+                              {{ est.notaSobre100 !== null && est.notaSobre100 !== undefined ? est.notaSobre100 : '—' }}
+                            </td>
+                            <td class="p-2 text-[11px] font-semibold">{{ est.grupoOrigen || 'No encontrado' }}</td>
+                            <td class="p-2 text-[11px] text-muted-foreground">{{ est.detalle }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              }
+            </div>
+
+            <div class="p-4 border-t border-border bg-muted/30 flex items-center justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                (click)="cerrarModalPracticosATeorico()"
+                class="px-4 py-2 rounded-xl border border-border bg-card hover:bg-muted text-xs font-bold cursor-pointer">
+                Cerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      }
     </div>
   `
 })
@@ -1132,6 +1365,24 @@ export class SincronizacionSeaComponent implements OnInit {
   public readonly trasladandoCalificaciones = signal(false);
   public readonly dialogResultadoTraslado = signal(false);
   public readonly resultadoTraslado = signal<TrasladoCalificacionesResultado | null>(null);
+
+  // Consolidación Prácticos (PA/PS) -> Teórico (TA)
+  public readonly dialogPracticosATeorico = signal(false);
+  public readonly cargandoPracticos = signal(false);
+  public readonly migrandoPracticos = signal(false);
+  public readonly errorPracticos = signal<string | null>(null);
+  public readonly reportePracticos = signal<ConsolidacionPracticosReporte | null>(null);
+  public readonly itemReportePracticos = signal<ConsolidacionTeoricoItem | null>(null);
+  public readonly filtroDetallePracticos = signal<'TODOS' | 'CUBIERTO' | 'FALTANTE' | 'SOBRANTE'>('TODOS');
+  public readonly resultadoMigracionPracticos = signal<MigrarPracticosATeoricoResultado | null>(null);
+
+  public readonly detallesFiltradosPracticos = computed<ConsolidacionEstudianteDetalle[]>(() => {
+    const sel = this.itemReportePracticos();
+    if (!sel) return [];
+    const f = this.filtroDetallePracticos();
+    if (f === 'TODOS') return sel.detallesEstudiantes;
+    return sel.detallesEstudiantes.filter(d => d.estadoCruce === f);
+  });
 
   // Computed: Grupos filtrados por búsqueda de texto
   public readonly gruposFiltrados = computed(() => {
@@ -1706,5 +1957,75 @@ export class SincronizacionSeaComponent implements OnInit {
     this.dialogResultadoTraslado.set(false);
     this.resultadoTraslado.set(null);
     this.cargarGrupos();
+  }
+
+  public abrirModalPracticosATeorico(): void {
+    if (!this.filtroSedeCodigo()) return;
+    this.dialogPracticosATeorico.set(true);
+    this.errorPracticos.set(null);
+    this.resultadoMigracionPracticos.set(null);
+    this.itemReportePracticos.set(null);
+    this.ejecutarDeteccionPracticosATeorico();
+  }
+
+  public cerrarModalPracticosATeorico(): void {
+    this.dialogPracticosATeorico.set(false);
+    this.itemReportePracticos.set(null);
+  }
+
+  public ejecutarDeteccionPracticosATeorico(): void {
+    const sede = this.filtroSedeCodigo();
+    if (!sede) return;
+    this.cargandoPracticos.set(true);
+    this.errorPracticos.set(null);
+    this.syncService
+      .detectarPracticosATeorico(sede, this.filtroCarreraCodigo(), this.filtroTipoParcial())
+      .subscribe({
+        next: res => {
+          this.reportePracticos.set(res);
+          this.cargandoPracticos.set(false);
+          if (this.itemReportePracticos()) {
+            const actualizado = res.items.find(i => i.rolTeoricoId === this.itemReportePracticos()!.rolTeoricoId) || null;
+            this.itemReportePracticos.set(actualizado);
+          }
+        },
+        error: err => {
+          this.errorPracticos.set(err?.error?.message || 'No se pudo analizar la consolidación de prácticos a teórico.');
+          this.cargandoPracticos.set(false);
+        }
+      });
+  }
+
+  public seleccionarItemReportePracticos(item: ConsolidacionTeoricoItem): void {
+    this.itemReportePracticos.set(item);
+    this.filtroDetallePracticos.set(item.totalFaltantes > 0 ? 'FALTANTE' : (item.totalSobrantes > 0 ? 'SOBRANTE' : 'TODOS'));
+  }
+
+  public migrarNotasPracticoATeorico(item: ConsolidacionTeoricoItem): void {
+    if (this.migrandoPracticos() || item.totalCubiertos === 0) return;
+    const practicos = item.practicosOrigen.map(p => p.grupo).join(', ');
+    if (!confirm(`¿Copiar ${item.totalCubiertos} nota(s) desde ${practicos} hacia el grupo teórico ${item.grupoTeorico} (${item.materiaCodigo})?`)) {
+      return;
+    }
+    this.migrandoPracticos.set(true);
+    this.errorPracticos.set(null);
+    this.syncService
+      .migrarPracticosATeorico({
+        rolTeoricoId: item.rolTeoricoId,
+        rolPracticoIds: item.practicosOrigen.map(p => p.rolPracticoId),
+        sobrescribirExistentes: false
+      })
+      .subscribe({
+        next: res => {
+          this.resultadoMigracionPracticos.set(res);
+          this.migrandoPracticos.set(false);
+          this.ejecutarDeteccionPracticosATeorico();
+          this.cargarGrupos();
+        },
+        error: err => {
+          this.errorPracticos.set(err?.error?.message || 'Error al migrar notas hacia el grupo teórico.');
+          this.migrandoPracticos.set(false);
+        }
+      });
   }
 }

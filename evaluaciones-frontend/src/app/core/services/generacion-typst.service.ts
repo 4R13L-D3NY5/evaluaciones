@@ -49,6 +49,21 @@ export class GeneracionTypstService {
     );
   }
 
+  public solicitarGeneracionRezagados(request: {
+    rolExamenId: string;
+    seaGroupId?: string;
+    codigosEstudiantes: string[];
+    cantidadVariantes?: number;
+    cantidadPreguntas?: number;
+  }): Observable<GeneracionTypstResultado> {
+    return this._http.post<GeneracionTypstResultado>(`${this._baseUrl}/rezagados`, request).pipe(
+      catchError(err => {
+        console.error('[GeneracionTypstService] Error al solicitar generación para rezagados:', err);
+        return throwError(() => err);
+      })
+    );
+  }
+
   public descargarArchivo(path: string): Observable<Blob> {
     return this._http.get('/api/archivos', {
       params: { path },

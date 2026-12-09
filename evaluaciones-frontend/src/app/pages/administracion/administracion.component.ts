@@ -662,6 +662,47 @@ export interface ParcialConfig {
                 </div>
               </div>
 
+              <!-- Permisos de Directores de Carrera para Programación de 2da Instancia -->
+              <div class="bg-card border border-border rounded-xl p-5 shadow-xs space-y-3">
+                <div class="flex items-center justify-between border-b border-border pb-3">
+                  <div class="flex items-center gap-2">
+                    <i class="pi pi-calendar-plus text-rose-600"></i>
+                    <div>
+                      <h4 class="text-xs font-black uppercase tracking-wider text-foreground">Permisos de Directores de Carrera para 2da Instancia</h4>
+                      <p class="text-[10px] text-muted-foreground">Control de visibilidad y acceso para que Directores de Carrera programen exámenes de 2da Instancia (manual o por lote).</p>
+                    </div>
+                  </div>
+                  <span [class]="permitirDirectorSegundaInstancia ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700' : 'bg-rose-100 dark:bg-rose-950/60 text-rose-800 dark:text-rose-300 border-rose-300 dark:border-rose-700'" class="border rounded-full px-3 py-1 text-[10px] font-mono font-black uppercase">
+                    {{ permitirDirectorSegundaInstancia ? 'HABILITADO' : 'OCULTO / BLOQUEADO' }}
+                  </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                  <div class="flex flex-col justify-center space-y-2">
+                    <label class="flex items-center gap-3 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        [(ngModel)]="permitirDirectorSegundaInstancia"
+                        class="w-4 h-4 text-rose-600 rounded border-border focus:ring-rose-500 cursor-pointer">
+                      <span class="text-xs font-bold text-foreground">
+                        Permitir a Directores de Carrera programar 2das Instancias
+                      </span>
+                    </label>
+                    <p class="text-[10px] text-muted-foreground">
+                      Si está marcado, los Directores de Carrera verán el botón <strong>"Subir 2da Instancia"</strong> y la opción <strong>2da Instancia</strong> al registrar exámenes en Rol de Exámenes.
+                    </p>
+                  </div>
+
+                  <div class="p-3 bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 rounded-xl space-y-1">
+                    <span class="text-[10px] font-bold text-rose-700 dark:text-rose-300 block uppercase">Efecto en la Interfaz del Director:</span>
+                    <p class="text-[11px] text-muted-foreground leading-snug">
+                      • <strong>Marcado:</strong> El Director puede programar 2das Instancias por lote (Excel) o de forma manual.<br>
+                      • <strong>Desmarcado:</strong> Se ocultan el botón <em>"Subir 2da Instancia"</em> y la opción <em>2da Instancia</em> en su modal de creación.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
               <!-- Autorización de Edición de Rol de Exámenes para Vicerrectores -->
               <div class="bg-card border border-border rounded-xl p-5 shadow-xs space-y-4">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-border pb-3 gap-2">
@@ -827,6 +868,7 @@ export interface ParcialConfig {
               </div>
 
               <!-- Configuración de Firmantes y Autoridades (Evaluación Docente) -->
+              @if (mostrarApartadosDelegadosAdmin) {
               <div class="bg-card border border-border rounded-xl p-5 shadow-xs space-y-4">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-border pb-3 gap-2">
                   <div class="flex items-center gap-2">
@@ -969,8 +1011,10 @@ export interface ParcialConfig {
                 }
               </div>
               }
+              }
 
               <!-- Bandeja de Aprobación de Modificaciones de Exámenes (Vicerrectorado) -->
+              @if (mostrarApartadosDelegadosAdmin) {
               <div class="bg-card border border-border rounded-xl p-5 shadow-xs space-y-4">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-border pb-3 gap-2">
                   <div class="flex items-center gap-2">
@@ -1232,6 +1276,7 @@ export interface ParcialConfig {
                   }
                 }
               </div>
+              }
 
               @if (!esSoloVicerrector()) {
               <!-- Validación de Cuotas por Grupos Tipológicos (15/30/15) -->
@@ -2233,6 +2278,8 @@ export class AdministracionEvaluacionesComponent {
   public validarCuotasGrupos: boolean = true;
   public validarHabilitacionAlumnos: boolean = true;
   public permitirDirectorEdicionRoles: boolean = true;
+  public permitirDirectorSegundaInstancia: boolean = true;
+  public readonly mostrarApartadosDelegadosAdmin = false;
   public readonly opcionesExamenEnCurso = [
     { valor: '1ER_PARCIAL', etiqueta: 'Primer Parcial (1er Parcial)', claveCorta: '1P' },
     { valor: '2DO_PARCIAL', etiqueta: 'Segundo Parcial (2do Parcial)', claveCorta: '2P' },
@@ -2872,6 +2919,7 @@ export class AdministracionEvaluacionesComponent {
     this.validarCuotasGrupos = configuracion.validarCuotasGrupos ?? true;
     this.validarHabilitacionAlumnos = configuracion.validarHabilitacionAlumnos ?? true;
     this.permitirDirectorEdicionRoles = configuracion.permitirDirectorEdicionRoles ?? true;
+    this.permitirDirectorSegundaInstancia = configuracion.permitirDirectorSegundaInstancia ?? true;
     this.duracionExamenVirtualMinutos = configuracion.duracionExamenVirtualMinutos || 45;
     this.cuentaRegresivaInicioVirtualSegundos = configuracion.cuentaRegresivaInicioVirtualSegundos ?? 15;
     this.typstFormatoHoja = configuracion.formatoHoja;
@@ -3435,6 +3483,7 @@ export class AdministracionEvaluacionesComponent {
       validarCuotasGrupos: this.validarCuotasGrupos,
       validarHabilitacionAlumnos: this.validarHabilitacionAlumnos,
       permitirDirectorEdicionRoles: this.permitirDirectorEdicionRoles,
+      permitirDirectorSegundaInstancia: this.permitirDirectorSegundaInstancia,
       duracionExamenVirtualMinutos: this.normalizarDuracionVirtual(),
       cuentaRegresivaInicioVirtualSegundos: this.normalizarCuentaRegresivaVirtual(),
       formatoHoja: this.typstFormatoHoja,
@@ -3478,6 +3527,7 @@ export class AdministracionEvaluacionesComponent {
       validarCuotasGrupos: this.validarCuotasGrupos,
       validarHabilitacionAlumnos: this.validarHabilitacionAlumnos,
       permitirDirectorEdicionRoles: this.permitirDirectorEdicionRoles,
+      permitirDirectorSegundaInstancia: this.permitirDirectorSegundaInstancia,
       duracionExamenVirtualMinutos: this.duracionExamenVirtualMinutos,
       cuentaRegresivaInicioVirtualSegundos: this.cuentaRegresivaInicioVirtualSegundos,
       formatoHoja: this.typstFormatoHoja,

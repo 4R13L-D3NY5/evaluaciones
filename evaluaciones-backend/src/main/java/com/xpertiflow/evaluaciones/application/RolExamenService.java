@@ -11,6 +11,7 @@ import com.xpertiflow.evaluaciones.domain.entity.AuditoriaEvaluacion;
 import com.xpertiflow.evaluaciones.domain.entity.RolExamen;
 import com.xpertiflow.evaluaciones.domain.enums.EstadoFlujo;
 import com.xpertiflow.evaluaciones.domain.enums.ModalidadExamen;
+import com.xpertiflow.evaluaciones.domain.enums.TipoParcial;
 import com.xpertiflow.evaluaciones.domain.repository.AuditoriaEvaluacionRepository;
 import com.xpertiflow.evaluaciones.domain.repository.BancoPreguntasRepository;
 import com.xpertiflow.evaluaciones.domain.repository.DocumentoExamenSinCartillaRepository;
@@ -186,6 +187,17 @@ public class RolExamenService {
         GroupItemDto grupoOficial = resolverGrupoOficialDesdeSea(previsualizacion);
         aplicarDocenteOficial(previsualizacion, grupoOficial);
         dto.setSeaGroupId(previsualizacion.getSeaGroupId());
+        if (dto.getTipoParcial() == TipoParcial.SEGUNDA_INSTANCIA) {
+            Optional<RolExamen> segundaInstanciaExistente = buscarProgramacionVigente(dto);
+            if (segundaInstanciaExistente.isPresent()) {
+                RolExamen existente = segundaInstanciaExistente.get();
+                throw new IllegalArgumentException("El grupo " + dto.getGrupo()
+                        + " de " + dto.getMateriaCodigo()
+                        + " ya tiene una 2da Instancia activa (fecha " + existente.getFechaDisplay()
+                        + ", estado " + existente.getEstadoFlujo()
+                        + "). Solo se permite una 2da Instancia por grupo.");
+            }
+        }
         if (dto.isImportacion()) {
             Optional<RolExamen> programacionExistente = buscarProgramacionVigente(dto);
             if (programacionExistente.isPresent()) {
@@ -297,28 +309,86 @@ public class RolExamenService {
         }
         Map<String, GroupItemDto> gruposOficiales = resolverGruposOficiales(roles);
         Set<String> rolesIds = roles.stream().map(RolExamen::getId).collect(Collectors.toSet());
-        Set<String> rolesConBanco = bancoPreguntasRepository.findByRolExamenIdIn(rolesIds)
-                .stream()
-                .map(banco -> banco.getRolExamenId())
-                .collect(Collectors.toSet());
+        Map<String, com.xpertiflow.evaluaciones.domain.entity.BancoPreguntas> bancosPorRol =
+                bancoPreguntasRepository.findByRolExamenIdIn(rolesIds)
+                        .stream()
+                        .collect(Collectors.toMap(
+                                com.xpertiflow.evaluaciones.domain.entity.BancoPreguntas::getRolExamenId,
+                                b -> b,
+                                (b1, b2) -> b1));
         Map<String, VerificacionExamen> verificaciones = verificacionExamenRepository.findByRolExamenIdIn(rolesIds)
                 .stream()
                 .collect(Collectors.toMap(VerificacionExamen::getRolExamenId, v -> v, (v1, v2) -> v1));
 
         return roles.stream()
-                .map(rol -> mapearRol(rol, gruposOficiales.get(rol.getId()), rolesConBanco.contains(rol.getId()),
-                        verificacionPoliticaService.requiere(rol), verificaciones.get(rol.getId())))
+                .map(rol -> {
+                    com.xpertiflow.evaluaciones.domain.entity.BancoPreguntas banco = bancosPorRol.get(rol.getId());
+                    RolExamenResponseDto dto = mapearRol(rol, gruposOficiales.get(rol.getId()), banco != null,
+                            verificacionPoliticaService.requiere(rol), verificaciones.get(rol.getId()));
+                    completarOrigenBancoSegundaInstancia(dto, rol, banco);
+                    return dto;
+                })
                 .collect(Collectors.toList());
     }
 
     private RolExamenResponseDto mapearRolConDocenteOficial(RolExamen rol) {
         Map<String, GroupItemDto> gruposOficiales = resolverGruposOficiales(List.of(rol));
-        boolean tieneBanco = bancoPreguntasRepository.findTopByRolExamenIdOrderByFechaAprobacionDesc(rol.getId()).isPresent();
+        com.xpertiflow.evaluaciones.domain.entity.BancoPreguntas banco =
+                bancoPreguntasRepository.findTopByRolExamenIdOrderByFechaAprobacionDesc(rol.getId()).orElse(null);
+        boolean tieneBanco = banco != null;
         boolean requiereVerif = verificacionPoliticaService.requiere(rol);
         VerificacionExamen verificacion = requiereVerif
                 ? verificacionExamenRepository.findByRolExamenId(rol.getId()).orElse(null)
                 : null;
-        return mapearRol(rol, gruposOficiales.get(rol.getId()), tieneBanco, requiereVerif, verificacion);
+        RolExamenResponseDto dto = mapearRol(rol, gruposOficiales.get(rol.getId()), tieneBanco, requiereVerif, verificacion);
+        completarOrigenBancoSegundaInstancia(dto, rol, banco);
+        return dto;
+    }
+
+    private void completarOrigenBancoSegundaInstancia(
+            RolExamenResponseDto dto,
+            RolExamen rol,
+            com.xpertiflow.evaluaciones.domain.entity.BancoPreguntas banco) {
+        if (rol == null || rol.getTipoParcial() != TipoParcial.SEGUNDA_INSTANCIA) {
+            return;
+        }
+        if (banco != null) {
+            String nombreArchivo = banco.getNombreArchivoExcel();
+            boolean heredado = nombreArchivo != null && nombreArchivo.startsWith("HEREDADO_FINAL_");
+            dto.setOrigenBancoSegundaInstancia(heredado ? "FINAL_HEREDADO" : "NUEVO");
+            dto.setPuedeAutoHeredarFinal(false);
+            return;
+        }
+        Optional<RolExamen> rolFinalOpt = (rol.getSeaGroupId() != null && !rol.getSeaGroupId().isBlank())
+                ? rolExamenRepository.findTopBySeaGroupIdAndTipoParcialAndEstadoFlujoNotOrderByVersionDesc(
+                        rol.getSeaGroupId(), TipoParcial.FINAL, EstadoFlujo.SUSPENDIDO)
+                : Optional.empty();
+        if (rolFinalOpt.isEmpty()) {
+            rolFinalOpt = rolExamenRepository
+                    .findTopBySedeCodigoAndCarreraCodigoAndMateriaCodigoAndGrupoAndTipoParcialAndEstadoFlujoNotOrderByVersionDesc(
+                            rol.getSedeCodigo(), rol.getCarreraCodigo(), rol.getMateriaCodigo(),
+                            rol.getGrupo(), TipoParcial.FINAL, EstadoFlujo.SUSPENDIDO);
+        }
+        if (rolFinalOpt.isEmpty()) {
+            return;
+        }
+        RolExamen rolFinal = rolFinalOpt.get();
+        if (rolFinal.getModalidad() == ModalidadExamen.PRESENCIAL_SIN_CARTILLA) {
+            return;
+        }
+        com.xpertiflow.evaluaciones.domain.entity.BancoPreguntas bancoFinal =
+                bancoPreguntasRepository.findTopByRolExamenIdOrderByFechaAprobacionDesc(rolFinal.getId()).orElse(null);
+        if (bancoFinal == null || bancoFinal.getTotalReactivos() == null || bancoFinal.getTotalReactivos() < 51) {
+            return;
+        }
+        boolean finalVerificado = !verificacionPoliticaService.requiere(rolFinal)
+                || verificacionExamenRepository.findByRolExamenId(rolFinal.getId())
+                        .map(v -> "VERIFICADO".equalsIgnoreCase(v.getEstado()))
+                        .orElse(false);
+        if (finalVerificado) {
+            dto.setOrigenBancoSegundaInstancia("FINAL_HEREDADO");
+            dto.setPuedeAutoHeredarFinal(true);
+        }
     }
 
     public String resolverNombreDocenteOficial(RolExamen rol) {

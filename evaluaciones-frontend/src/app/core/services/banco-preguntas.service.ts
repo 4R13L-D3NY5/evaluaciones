@@ -46,6 +46,17 @@ export interface CargaBancoResponse {
   erroresValidacion: string[];
 }
 
+export interface OrigenFinalBancoResponse {
+  esSegundaInstancia: boolean;
+  finalEncontrado: boolean;
+  finalSinCartilla: boolean;
+  tieneBancoFinal: boolean;
+  finalRolExamenId?: string;
+  finalGrupo?: string;
+  finalTotalPreguntas?: number;
+  mensaje: string;
+}
+
 /**
  * Servicio frontend para consultar bancos de preguntas cargados en el backend.
  */
@@ -62,6 +73,18 @@ export class BancoPreguntasService {
         console.error('[BancoPreguntasService] Error al obtener banco:', err);
         return throwError(() => err);
       })
+    );
+  }
+
+  public obtenerOrigenFinal(rolExamenId: string): Observable<OrigenFinalBancoResponse> {
+    return this._http.get<OrigenFinalBancoResponse>(`${this._baseUrl}/${rolExamenId}/origen-final`).pipe(
+      catchError(err => throwError(() => err))
+    );
+  }
+
+  public reutilizarBancoFinal(rolExamenId: string): Observable<CargaBancoResponse> {
+    return this._http.post<CargaBancoResponse>(`${this._baseUrl}/${rolExamenId}/reutilizar-final`, {}).pipe(
+      catchError(err => throwError(() => err))
     );
   }
 
@@ -141,6 +164,14 @@ export interface DiagnosticoBancoItem {
   estadoVerificacion: string | null;
   recuperable: boolean;
   rolExamenIdOrigen: string | null;
+  sedeOrigen?: string | null;
+  carreraOrigen?: string | null;
+  materiaCodigoBanco?: string | null;
+  materiaNombreBanco?: string | null;
+  grupoBanco?: string | null;
+  docenteRolActual?: string | null;
+  docenteBanco?: string | null;
+  alertaCoincidencia?: string | null;
   detalleError: string | null;
 }
 

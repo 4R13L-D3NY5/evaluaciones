@@ -1,9 +1,12 @@
 package com.xpertiflow.evaluaciones.application.banco;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xpertiflow.evaluaciones.api.dto.banco.BancoPreguntasResponseDto;
 import com.xpertiflow.evaluaciones.api.dto.banco.CargaBancoResponseDto;
+import com.xpertiflow.evaluaciones.api.dto.banco.OrigenFinalBancoDto;
 import com.xpertiflow.evaluaciones.api.dto.banco.ReactivoResponseDto;
+import com.xpertiflow.evaluaciones.domain.enums.ModalidadExamen;
 import com.xpertiflow.evaluaciones.application.RolExamenService;
 import com.xpertiflow.evaluaciones.application.ConfiguracionEvaluacionesService;
 import com.xpertiflow.evaluaciones.api.dto.ConfiguracionEvaluacionesDto;
@@ -420,6 +423,234 @@ public class BancoPreguntasService {
                     : "Error interno al cifrar y registrar el banco en el servidor.";
             return respuestaFallida(rol, List.of(mensaje));
         }
+    }
+
+    @Transactional(readOnly = true)
+    public OrigenFinalBancoDto obtenerOrigenFinalParaSegundaInstancia(String rolExamenId) {
+        RolExamen rol = rolRepository.findById(rolExamenId)
+                .orElseThrow(() -> new RuntimeException("Rol de examen no encontrado: " + rolExamenId));
+
+        if (rol.getTipoParcial() != TipoParcial.SEGUNDA_INSTANCIA) {
+            return OrigenFinalBancoDto.builder()
+                    .esSegundaInstancia(false)
+                    .finalEncontrado(false)
+                    .finalSinCartilla(false)
+                    .tieneBancoFinal(false)
+                    .mensaje("No corresponde a 2da Instancia.")
+                    .build();
+        }
+
+        RolExamen rolFinal = buscarRolFinalRelacionado(rol).orElse(null);
+        if (rolFinal == null) {
+            return OrigenFinalBancoDto.builder()
+                    .esSegundaInstancia(true)
+                    .finalEncontrado(false)
+                    .finalSinCartilla(false)
+                    .tieneBancoFinal(false)
+                    .mensaje("No se encontró un Examen Final previo para este grupo/materia. Debes subir un banco Excel nuevo (mínimo 51 preguntas).")
+                    .build();
+        }
+
+        if (rolFinal.getModalidad() == ModalidadExamen.PRESENCIAL_SIN_CARTILLA) {
+            return OrigenFinalBancoDto.builder()
+                    .esSegundaInstancia(true)
+                    .finalEncontrado(true)
+                    .finalSinCartilla(true)
+                    .tieneBancoFinal(false)
+                    .finalRolExamenId(rolFinal.getId())
+                    .finalGrupo(rolFinal.getGrupo())
+                    .mensaje("El Examen Final se rindió Sin Cartilla: es obligatorio subir un banco de preguntas nuevo en Excel para la 2da Instancia.")
+                    .build();
+        }
+
+        BancoPreguntas bancoFinal = bancoRepository.findTopByRolExamenIdOrderByFechaAprobacionDesc(rolFinal.getId()).orElse(null);
+        if (bancoFinal == null) {
+            return OrigenFinalBancoDto.builder()
+                    .esSegundaInstancia(true)
+                    .finalEncontrado(true)
+                    .finalSinCartilla(false)
+                    .tieneBancoFinal(false)
+                    .finalRolExamenId(rolFinal.getId())
+                    .finalGrupo(rolFinal.getGrupo())
+                    .mensaje("El Examen Final no tiene banco de preguntas registrado. Debes subir un banco Excel nuevo.")
+                    .build();
+        }
+
+        return OrigenFinalBancoDto.builder()
+                .esSegundaInstancia(true)
+                .finalEncontrado(true)
+                .finalSinCartilla(false)
+                .tieneBancoFinal(true)
+                .finalRolExamenId(rolFinal.getId())
+                .finalGrupo(rolFinal.getGrupo())
+                .finalTotalPreguntas(bancoFinal.getTotalReactivos())
+                .mensaje("Podés reutilizar el banco del Examen Final (" + bancoFinal.getTotalReactivos() + " preguntas) o subir un banco Excel nuevo.")
+                .build();
+    }
+
+    @Transactional
+    public CargaBancoResponseDto reutilizarBancoDesdeFinal(String rolExamenId, String usuarioAuditoria) {
+        RolExamen rol2da = rolRepository.findById(rolExamenId)
+                .orElseThrow(() -> new RuntimeException("Rol de examen no encontrado: " + rolExamenId));
+
+        if (rol2da.getTipoParcial() != TipoParcial.SEGUNDA_INSTANCIA) {
+            return respuestaFallida(rol2da, List.of("Solo los exámenes de 2da Instancia pueden reutilizar el banco del Examen Final."));
+        }
+
+        RolExamen rolFinal = buscarRolFinalRelacionado(rol2da).orElse(null);
+        if (rolFinal == null) {
+            return respuestaFallida(rol2da, List.of("No se encontró un Examen Final previo para reutilizar su banco."));
+        }
+        if (rolFinal.getModalidad() == ModalidadExamen.PRESENCIAL_SIN_CARTILLA) {
+            return respuestaFallida(rol2da, List.of("El Examen Final fue Sin Cartilla. Es obligatorio subir un banco nuevo para 2da Instancia."));
+        }
+
+        BancoPreguntas bancoFinal = bancoRepository.findTopByRolExamenIdOrderByFechaAprobacionDesc(rolFinal.getId()).orElse(null);
+        if (bancoFinal == null) {
+            return respuestaFallida(rol2da, List.of("El Examen Final no tiene un banco de preguntas cargado."));
+        }
+
+        try {
+            List<Reactivo> reactivosOrigen = descifrarReactivosBanco(bancoFinal);
+            if (reactivosOrigen.size() < 51) {
+                return respuestaFallida(rol2da, List.of("El banco del Examen Final tiene " + reactivosOrigen.size() + " preguntas y se requieren al menos 51 para 2da Instancia."));
+            }
+
+            List<Reactivo> reactivosClonados = new ArrayList<>();
+            int ord = 1;
+            for (Reactivo orig : reactivosOrigen) {
+                Reactivo clon = new Reactivo();
+                clon.setNumeroOrden(ord++);
+                clon.setTipoReactivo(orig.getTipoReactivo());
+                clon.setEnunciado(orig.getEnunciado());
+                clon.setImagenBase64(orig.getImagenBase64());
+                clon.setOpcionesJson(orig.getOpcionesJson());
+                clon.setRespuestaCorrecta(orig.getRespuestaCorrecta());
+                clon.setNivelDificultad(orig.getNivelDificultad());
+                clon.setDificultad(orig.getDificultad());
+                clon.setGrupoContexto(orig.getGrupoContexto());
+                clon.setPesoPuntos(orig.getPesoPuntos());
+                reactivosClonados.add(clon);
+            }
+
+            String paqueteJson = objectMapper.writeValueAsString(reactivosClonados);
+            String hash = calcularSha256(paqueteJson);
+            String docenteOficial = rolExamenService.resolverNombreDocenteOficial(rol2da);
+            if (docenteOficial == null || docenteOficial.isBlank()) {
+                docenteOficial = bancoFinal.getDocenteAprobador();
+            }
+
+            List<BancoPreguntas> bancosAnteriores = bancoRepository.findByRolExamenIdOrderByFechaAprobacionDesc(rol2da.getId());
+            if (!bancosAnteriores.isEmpty()) {
+                bancoRepository.deleteAll(bancosAnteriores);
+            }
+
+            String bancoId = "BANCO-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+            String contexto = "banco:" + bancoId + ":rol:" + rol2da.getId();
+            BancoEncryptedPayload paqueteCifrado = cifradoService.cifrarJson(reactivosClonados, contexto);
+
+            BancoPreguntas banco = new BancoPreguntas();
+            banco.setId(bancoId);
+            banco.setRolExamenId(rol2da.getId());
+            banco.setMateriaCodigo(rol2da.getMateriaCodigo());
+            banco.setMateriaNombre(rol2da.getMateriaNombre());
+            banco.setGrupo(rol2da.getGrupo());
+            banco.setTipoParcial(rol2da.getTipoParcial().getValor());
+            banco.setTotalReactivos(bancoFinal.getTotalReactivos());
+            banco.setFacilesCount(bancoFinal.getFacilesCount());
+            banco.setMediasCount(bancoFinal.getMediasCount());
+            banco.setDificilesCount(bancoFinal.getDificilesCount());
+            banco.setNombreArchivoExcel("HEREDADO_FINAL_" + (bancoFinal.getNombreArchivoExcel() != null ? bancoFinal.getNombreArchivoExcel() : rolFinal.getId()));
+            banco.setHashSha256Integridad(hash);
+            banco.setContenidoCifrado(paqueteCifrado.getCiphertext());
+            banco.setContenidoNonce(paqueteCifrado.getNonce());
+            banco.setContenidoDekEnvuelta(paqueteCifrado.getWrappedDataKey());
+            banco.setContenidoKekReferencia(paqueteCifrado.getKeyReference());
+            banco.setContenidoKekVersion(paqueteCifrado.getKeyVersion());
+            banco.setContenidoAlgoritmo(paqueteCifrado.getAlgorithm());
+            banco.setEstado("VALIDADO");
+            banco.setCuotasGruposAplicadas(bancoFinal.getCuotasGruposAplicadas());
+            banco.setDocenteAprobador(docenteOficial);
+            banco.setFechaAprobacion(LocalDateTime.now());
+            bancoRepository.save(banco);
+
+            for (Reactivo r : reactivosClonados) {
+                r.setBancoId(bancoId);
+                r.setEnunciado(null);
+                r.setImagenBase64(null);
+                r.setOpcionesJson(null);
+                r.setRespuestaCorrecta(null);
+                reactivoRepository.save(r);
+            }
+
+            rolExamenService.validarPorBanco(rol2da.getId(), hash, usuarioAuditoria);
+
+            verificacionRepository.findByRolExamenId(rolFinal.getId()).ifPresent(verifFinal -> {
+                if ("VERIFICADO".equalsIgnoreCase(verifFinal.getEstado())) {
+                    LocalDateTime ahora = LocalDateTime.now();
+                    com.xpertiflow.evaluaciones.domain.entity.VerificacionExamen verif2da =
+                            verificacionRepository.findByRolExamenId(rol2da.getId())
+                                    .orElseGet(com.xpertiflow.evaluaciones.domain.entity.VerificacionExamen::new);
+                    if (verif2da.getCreadoEn() == null) {
+                        verif2da.setCreadoEn(ahora);
+                    }
+                    verif2da.setRolExamenId(rol2da.getId());
+                    verif2da.setBancoPreguntasId(bancoId);
+                    verif2da.setEstado("VERIFICADO");
+                    verif2da.setVerificadoPor(verifFinal.getVerificadoPor() != null ? verifFinal.getVerificadoPor() : usuarioAuditoria);
+                    verif2da.setFechaVerificacion(verifFinal.getFechaVerificacion() != null ? verifFinal.getFechaVerificacion() : ahora);
+                    verif2da.setObservacionesGenerales("Verificación heredada automáticamente del Examen Final (" + rolFinal.getId() + ").");
+                    verif2da.setActualizadoEn(ahora);
+                    verificacionRepository.save(verif2da);
+                }
+            });
+
+            return CargaBancoResponseDto.builder()
+                    .exito(true)
+                    .mensaje("Banco del Examen Final heredado y validado para 2da Instancia (" + bancoFinal.getTotalReactivos() + " preguntas).")
+                    .bancoPreguntasId(bancoId)
+                    .rolExamenId(rol2da.getId())
+                    .nuevoEstado(EstadoFlujo.VALIDADO.getValor())
+                    .totalReactivos(bancoFinal.getTotalReactivos())
+                    .facilesCount(bancoFinal.getFacilesCount())
+                    .mediasCount(bancoFinal.getMediasCount())
+                    .dificilesCount(bancoFinal.getDificilesCount())
+                    .cuotasGruposAplicadas(bancoFinal.getCuotasGruposAplicadas())
+                    .hashSha256(hash)
+                    .erroresValidacion(Collections.emptyList())
+                    .build();
+        } catch (Exception e) {
+            log.error("Error al reutilizar banco del Examen Final para 2da Instancia {}", rolExamenId, e);
+            return respuestaFallida(rol2da, List.of("No se pudo heredar el banco del Examen Final: " + e.getMessage()));
+        }
+    }
+
+    private Optional<RolExamen> buscarRolFinalRelacionado(RolExamen rol2da) {
+        List<RolExamen> finales = rolRepository.findBySedeCodigoAndMateriaCodigoAndTipoParcialAndEstadoFlujoNot(
+                rol2da.getSedeCodigo(), rol2da.getMateriaCodigo(), TipoParcial.FINAL, EstadoFlujo.SUSPENDIDO);
+        return finales.stream()
+                .filter(f -> rol2da.getCarreraCodigo() == null || rol2da.getCarreraCodigo().equalsIgnoreCase(f.getCarreraCodigo()))
+                .sorted((a, b) -> {
+                    boolean aMismoGrupo = rol2da.getGrupo() != null && rol2da.getGrupo().equalsIgnoreCase(a.getGrupo());
+                    boolean bMismoGrupo = rol2da.getGrupo() != null && rol2da.getGrupo().equalsIgnoreCase(b.getGrupo());
+                    if (aMismoGrupo != bMismoGrupo) return aMismoGrupo ? -1 : 1;
+                    return b.getFecha().compareTo(a.getFecha());
+                })
+                .findFirst();
+    }
+
+    private List<Reactivo> descifrarReactivosBanco(BancoPreguntas banco) throws IOException {
+        BancoEncryptedPayload payload = BancoEncryptedPayload.builder()
+                .ciphertext(banco.getContenidoCifrado())
+                .nonce(banco.getContenidoNonce())
+                .wrappedDataKey(banco.getContenidoDekEnvuelta())
+                .keyReference(banco.getContenidoKekReferencia())
+                .keyVersion(banco.getContenidoKekVersion())
+                .algorithm(banco.getContenidoAlgoritmo())
+                .build();
+        String contexto = "banco:" + banco.getId() + ":rol:" + banco.getRolExamenId();
+        String json = cifradoService.descifrarTexto(payload, contexto);
+        return objectMapper.readValue(json, new TypeReference<List<Reactivo>>() {});
     }
 
     @Transactional

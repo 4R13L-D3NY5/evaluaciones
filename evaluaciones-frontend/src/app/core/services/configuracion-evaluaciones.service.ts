@@ -37,6 +37,7 @@ export interface ConfiguracionEvaluaciones {
   validarCuotasGrupos?: boolean;
   validarHabilitacionAlumnos?: boolean;
   permitirDirectorEdicionRoles?: boolean;
+  permitirDirectorSegundaInstancia?: boolean;
   actualizadoEn?: string;
   actualizadoPor?: string;
 }
@@ -89,6 +90,16 @@ export class ConfiguracionEvaluacionesService {
     return true;
   }
 
+  private static obtenerPermitirDirectorSegundaInstanciaCache(): boolean {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const val = localStorage.getItem('sea_config_permitir_director_segunda_instancia');
+        if (val !== null) return val === 'true';
+      }
+    } catch (_) {}
+    return true;
+  }
+
   public readonly configuracion = signal<ConfiguracionEvaluaciones>({
     ratioEstudiantesPorVariante: 5,
     duracionExamenVirtualMinutos: 45,
@@ -101,7 +112,7 @@ export class ConfiguracionEvaluacionesService {
       '1P': { totalPreguntas: 30, facil: 7, medio: 16, dificil: 7 },
       '2P': { totalPreguntas: 30, facil: 7, medio: 16, dificil: 7 },
       'FINAL': { totalPreguntas: 60, facil: 15, medio: 30, dificil: 15 },
-      '2DA_INSTANCIA': { totalPreguntas: 50, facil: 10, medio: 25, dificil: 15 }
+      '2DA_INSTANCIA': { totalPreguntas: 51, facil: 10, medio: 26, dificil: 15 }
     },
     minutosAntesEntrega: 15,
     horasAntesGeneracion: 144,
@@ -112,7 +123,8 @@ export class ConfiguracionEvaluacionesService {
     examenEnCurso: ConfiguracionEvaluacionesService.obtenerExamenEnCursoCache(),
     validarCuotasGrupos: true,
     validarHabilitacionAlumnos: true,
-    permitirDirectorEdicionRoles: ConfiguracionEvaluacionesService.obtenerPermitirDirectorCache()
+    permitirDirectorEdicionRoles: ConfiguracionEvaluacionesService.obtenerPermitirDirectorCache(),
+    permitirDirectorSegundaInstancia: ConfiguracionEvaluacionesService.obtenerPermitirDirectorSegundaInstanciaCache()
   });
 
   public obtenerExamenesEnCurso(valor?: string): string[] {
@@ -238,6 +250,13 @@ export class ConfiguracionEvaluacionesService {
             }
           } catch (_) {}
         }
+        if (configuracion?.permitirDirectorSegundaInstancia !== undefined) {
+          try {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.setItem('sea_config_permitir_director_segunda_instancia', String(configuracion.permitirDirectorSegundaInstancia));
+            }
+          } catch (_) {}
+        }
         this.configuracion.set(configuracion);
       }),
       catchError(error => {
@@ -261,6 +280,13 @@ export class ConfiguracionEvaluacionesService {
           try {
             if (typeof localStorage !== 'undefined') {
               localStorage.setItem('sea_config_permitir_director_edicion_roles', String(configuracion.permitirDirectorEdicionRoles));
+            }
+          } catch (_) {}
+        }
+        if (configuracion?.permitirDirectorSegundaInstancia !== undefined) {
+          try {
+            if (typeof localStorage !== 'undefined') {
+              localStorage.setItem('sea_config_permitir_director_segunda_instancia', String(configuracion.permitirDirectorSegundaInstancia));
             }
           } catch (_) {}
         }

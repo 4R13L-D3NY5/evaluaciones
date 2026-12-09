@@ -90,6 +90,8 @@ export interface EvaluacionItemUI extends RolExamenPersistedItem {
   bancoPreguntasCargado?: boolean;
   requiereVerificacion?: boolean;
   estadoVerificacion?: 'PENDIENTE' | 'VERIFICADO' | 'DEVUELTO' | null;
+  origenBancoSegundaInstancia?: 'FINAL_HEREDADO' | 'NUEVO' | null;
+  puedeAutoHeredarFinal?: boolean;
   cantidadDevoluciones?: number;
   verificadoPor?: string;
   fechaVerificacion?: string;
@@ -512,6 +514,10 @@ interface CampusDisponible extends Campus {
                               <i class="pi pi-check-circle text-[9px]"></i> Banco cargado
                             </span>
                           }
+                        } @else if (item.puedeAutoHeredarFinal) {
+                          <span class="mt-1 inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[9px] font-black uppercase text-indigo-700" title="El Examen Final ya tiene banco verificado: podés generar directo">
+                            <i class="pi pi-check-circle text-[9px]"></i> Banco Final listo
+                          </span>
                         } @else {
                           <span class="mt-1 inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[9px] font-black uppercase text-amber-700" title="Este examen todavía no tiene un banco de preguntas cargado">
                             <i class="pi pi-exclamation-circle text-[9px]"></i> Sin banco
@@ -530,9 +536,20 @@ interface CampusDisponible extends Campus {
 
                     <!-- Parcial -->
                     <td class="p-3.5 text-center">
-                      <span class="bg-purple-100 text-purple-800 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase shadow-2xs">
-                        {{ item.tipo }}
-                      </span>
+                      <div class="flex flex-col items-center gap-1">
+                        <span class="bg-purple-100 text-purple-800 text-[10px] font-black px-2.5 py-0.5 rounded-full uppercase shadow-2xs">
+                          {{ item.tipo }}
+                        </span>
+                        @if (item.origenBancoSegundaInstancia === 'FINAL_HEREDADO') {
+                          <span class="rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.2 text-[9px] font-black uppercase text-indigo-700" title="Usa el banco del Examen Final">
+                            B. Final
+                          </span>
+                        } @else if (item.origenBancoSegundaInstancia === 'NUEVO') {
+                          <span class="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.2 text-[9px] font-black uppercase text-amber-800" title="Usa un banco nuevo cargado para 2da Instancia">
+                            B. Nuevo
+                          </span>
+                        }
+                      </div>
                     </td>
 
                     <!-- Fecha / Hora -->
@@ -2399,11 +2416,22 @@ interface CampusDisponible extends Campus {
                       </div>
                     </div>
                     <div class="max-h-56 overflow-y-auto divide-y divide-border text-xs">
-                      <div class="grid grid-cols-[36px_100px_1fr_80px_110px_110px] gap-2 px-3 py-2 bg-background text-[10px] uppercase tracking-wide font-black text-muted-foreground sticky top-0">
+                      <div [class]="mostrarSeleccionRezagados() ? 'grid grid-cols-[28px_34px_96px_1fr_76px_104px_110px] gap-2 px-3 py-2 bg-background text-[10px] uppercase tracking-wide font-black text-muted-foreground sticky top-0' : 'grid grid-cols-[34px_96px_1fr_76px_104px_110px] gap-2 px-3 py-2 bg-background text-[10px] uppercase tracking-wide font-black text-muted-foreground sticky top-0'">
+                        @if (mostrarSeleccionRezagados()) {
+                          <span>Sel.</span>
+                        }
                         <span>N°</span><span>Código</span><span>Estudiante</span><span class="text-center">Variante</span><span class="text-center">Examen</span><span>Observaciones</span>
                       </div>
                     @for (estudiante of preparacion.estudiantes; track estudiante.codigoEstudiante) {
-                      <div class="grid grid-cols-[36px_100px_1fr_80px_110px_110px] gap-2 px-3 py-2.5 items-center">
+                      <div [class]="mostrarSeleccionRezagados() ? 'grid grid-cols-[28px_34px_96px_1fr_76px_104px_110px] gap-2 px-3 py-2.5 items-center' : 'grid grid-cols-[34px_96px_1fr_76px_104px_110px] gap-2 px-3 py-2.5 items-center'">
+                        @if (mostrarSeleccionRezagados()) {
+                          <input
+                            type="checkbox"
+                            [checked]="estudiantesSeleccionadosRezagados().has(estudiante.codigoEstudiante)"
+                            (change)="toggleEstudianteRezagado(estudiante.codigoEstudiante)"
+                            class="rounded border-border text-primary focus:ring-primary cursor-pointer"
+                            title="Seleccionar estudiante para generar nueva(s) variante(s)" />
+                        }
                         <span class="font-mono text-muted-foreground">{{ estudiante.numeroOrden }}</span>
                         <span class="font-mono font-bold">{{ estudiante.codigoEstudiante }}</span>
                         <span class="truncate font-medium">{{ estudiante.nombreCompleto }}</span>
@@ -2451,6 +2479,64 @@ interface CampusDisponible extends Campus {
                     }
                     </div>
                   </div>
+
+                  @if (mostrarSeleccionRezagados() && (estudiantesSeleccionadosRezagados().size > 0 || pdfRezagadosGeneradoPath())) {
+                    <div class="rounded-2xl border border-amber-300 bg-amber-50/70 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                      <div class="flex flex-wrap items-center gap-3">
+                        <span class="font-black text-amber-950">
+                          Rezagados seleccionados: {{ estudiantesSeleccionadosRezagados().size }}
+                        </span>
+                        <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-900">
+                          <span>Variantes nuevas:</span>
+                          <input
+                            type="number"
+                            min="1"
+                            max="20"
+                            [ngModel]="rezagadosCantidadVariantes()"
+                            (ngModelChange)="rezagadosCantidadVariantes.set($event || 1)"
+                            class="w-14 rounded-lg border border-amber-300 bg-white px-2 py-1 text-xs font-black text-center" />
+                        </label>
+                        <label class="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-900">
+                          <span>Preguntas:</span>
+                          <input
+                            type="number"
+                            min="1"
+                            max="200"
+                            [ngModel]="rezagadosCantidadPreguntas()"
+                            (ngModelChange)="rezagadosCantidadPreguntas.set($event || 60)"
+                            class="w-16 rounded-lg border border-amber-300 bg-white px-2 py-1 text-xs font-black text-center" />
+                        </label>
+                      </div>
+                      <div class="flex items-center gap-2">
+                        @if (pdfRezagadosGeneradoPath()) {
+                          <button
+                            type="button"
+                            (click)="descargarPdfRezagados()"
+                            class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-[11px] inline-flex items-center gap-1.5 cursor-pointer">
+                            <i class="pi pi-file-pdf text-xs"></i>
+                            <span>Descargar PDF Rezagados</span>
+                          </button>
+                        }
+                        @if (estudiantesSeleccionadosRezagados().size > 0) {
+                          <button
+                            type="button"
+                            (click)="limpiarSeleccionRezagados()"
+                            [disabled]="generandoVariantesRezagados()"
+                            class="px-2.5 py-1.5 rounded-xl border border-border bg-white text-muted-foreground font-bold text-[11px] cursor-pointer">
+                            Limpiar
+                          </button>
+                          <button
+                            type="button"
+                            (click)="generarNuevasVariantesRezagados()"
+                            [disabled]="generandoVariantesRezagados()"
+                            class="px-3.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-black text-[11px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
+                            <i [class]="generandoVariantesRezagados() ? 'pi pi-spin pi-spinner' : 'pi pi-bolt'" class="text-xs"></i>
+                            <span>{{ generandoVariantesRezagados() ? 'Generando variantes...' : 'Generar Nuevas Variantes' }}</span>
+                          </button>
+                        }
+                      </div>
+                    </div>
+                  }
                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
                      @if (evaluacionCartillas.modalidad === 'PRESENCIAL_CARTILLA') {
                      <section class="rounded-2xl border border-teal-200 bg-teal-50/30 p-4">
@@ -3006,6 +3092,7 @@ interface CampusDisponible extends Campus {
                       }
                     </div>
                   </div>
+
                 </div>
               } @else {
                 @if (resultadoCalificacionOmr(); as resultado) {
@@ -4633,6 +4720,22 @@ interface CampusDisponible extends Campus {
                             <td class="p-2.5">
                               <div class="font-bold">{{ it.materiaCodigo }} · {{ it.materiaNombre }}</div>
                               <div class="text-[10px] font-mono text-muted-foreground">Grupo {{ it.grupo }}</div>
+                              <div class="mt-1.5 rounded-lg border border-border bg-muted/40 p-2 text-[10px] space-y-0.5">
+                                <div>
+                                  <span class="font-black text-foreground">Rol actual:</span>
+                                  {{ it.sedeCodigo || '—' }} · {{ it.carreraNombre || '—' }} · {{ it.materiaCodigo || '—' }} ({{ it.grupo || '—' }}) · {{ it.docenteRolActual || '—' }}
+                                </div>
+                                <div>
+                                  <span class="font-black text-indigo-700 dark:text-indigo-300">Banco / Origen:</span>
+                                  {{ it.sedeOrigen || '—' }} · {{ it.carreraOrigen || '—' }} · {{ it.materiaCodigoBanco || '—' }}@if (it.materiaNombreBanco) { ({{ it.materiaNombreBanco }}) } · {{ it.grupoBanco || '—' }} · {{ it.docenteBanco || '—' }}
+                                </div>
+                              </div>
+                              @if (it.alertaCoincidencia) {
+                                <div class="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-800 text-[10px] font-bold">
+                                  <i class="pi pi-exclamation-triangle text-[9px]"></i>
+                                  <span>{{ it.alertaCoincidencia }}</span>
+                                </div>
+                              }
                             </td>
                             <td class="p-2.5">
                               <div class="font-bold">{{ it.tipoParcial }}</div>
@@ -5044,6 +5147,94 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
   public cargando = signal<boolean>(false);
   public cargandoCarreras = signal<boolean>(false);
   public cargandoCampus = signal<boolean>(false);
+
+  // Rezagados: selección de estudiantes y generación de nuevas variantes (oculto temporalmente en UI)
+  public readonly mostrarSeleccionRezagados = signal<boolean>(false);
+  public estudiantesSeleccionadosRezagados = signal<Set<string>>(new Set());
+  public rezagadosCantidadVariantes = signal<number>(1);
+  public rezagadosCantidadPreguntas = signal<number>(60);
+  public generandoVariantesRezagados = signal<boolean>(false);
+  public pdfRezagadosGeneradoPath = signal<string | null>(null);
+
+  public toggleEstudianteRezagado(codigo: string): void {
+    const next = new Set(this.estudiantesSeleccionadosRezagados());
+    if (next.has(codigo)) next.delete(codigo);
+    else next.add(codigo);
+    this.estudiantesSeleccionadosRezagados.set(next);
+  }
+
+  public limpiarSeleccionRezagados(): void {
+    this.estudiantesSeleccionadosRezagados.set(new Set());
+  }
+
+  public generarNuevasVariantesRezagados(): void {
+    const evalItem = this.evaluacionSeleccionadaCartillas();
+    const codigos = Array.from(this.estudiantesSeleccionadosRezagados());
+    if (!evalItem || codigos.length === 0 || this.generandoVariantesRezagados()) return;
+
+    this.generandoVariantesRezagados.set(true);
+    this.pdfRezagadosGeneradoPath.set(null);
+    this._generacionTypst.solicitarGeneracionRezagados({
+      rolExamenId: evalItem.id,
+      seaGroupId: evalItem.seaGroupId,
+      codigosEstudiantes: codigos,
+      cantidadVariantes: this.rezagadosCantidadVariantes(),
+      cantidadPreguntas: this.rezagadosCantidadPreguntas()
+    }).subscribe({
+      next: res => {
+        const jobId = res?.jobId;
+        if (!jobId) {
+          this.generandoVariantesRezagados.set(false);
+          this._mostrarToast('No se recibió jobId para la generación de rezagados.', 'error');
+          return;
+        }
+        const poll = setInterval(() => {
+          this._generacionTypst.consultarResultado(jobId).subscribe({
+            next: estado => {
+              if (estado?.estado === 'COMPLETADO') {
+                clearInterval(poll);
+                this.generandoVariantesRezagados.set(false);
+                const pdfPath = estado.variantes?.[0]?.archivoPdfPath || estado.mapeos?.[0]?.cuadernilloPdfPath || null;
+                this.pdfRezagadosGeneradoPath.set(pdfPath);
+                this.limpiarSeleccionRezagados();
+                this._mostrarToast(`Nuevas variantes generadas para ${codigos.length} estudiante(s) rezagado(s).`, 'success');
+                this._cartillasOmr.obtenerPreparacion(evalItem.id).subscribe(prep => this.loteCartillasActual.set(prep));
+              } else if (estado?.estado && estado.estado.startsWith('ERROR')) {
+                clearInterval(poll);
+                this.generandoVariantesRezagados.set(false);
+                this._mostrarToast(estado.mensaje || 'Error al generar variantes para rezagados.', 'error');
+              }
+            },
+            error: () => {
+              clearInterval(poll);
+              this.generandoVariantesRezagados.set(false);
+              this._mostrarToast('Error consultando estado de generación de rezagados.', 'error');
+            }
+          });
+        }, 1500);
+      },
+      error: err => {
+        this.generandoVariantesRezagados.set(false);
+        this._mostrarToast(err?.error?.message || 'Error al solicitar generación de rezagados.', 'error');
+      }
+    });
+  }
+
+  public descargarPdfRezagados(): void {
+    const path = this.pdfRezagadosGeneradoPath();
+    if (!path) return;
+    this._generacionTypst.descargarArchivo(path).subscribe({
+      next: blob => {
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `examen_rezagados_${Date.now()}.pdf`;
+        a.click();
+        window.URL.revokeObjectURL(url);
+      },
+      error: () => this._mostrarToast('No se pudo descargar el PDF de rezagados.', 'error')
+    });
+  }
   public readonly esPersonalEvaluaciones = computed(
     () => this._auth.usuario()?.rol === 'PERSONAL_EVALUACIONES'
   );
@@ -5905,6 +6096,8 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
       bancoPreguntasCargado: rol.bancoPreguntasCargado,
       requiereVerificacion: rol.requiereVerificacion,
       estadoVerificacion: rol.estadoVerificacion,
+      origenBancoSegundaInstancia: rol.origenBancoSegundaInstancia,
+      puedeAutoHeredarFinal: rol.puedeAutoHeredarFinal,
       cantidadDevoluciones: rol.cantidadDevoluciones,
       verificadoPor: rol.verificadoPor,
       fechaVerificacion: rol.fechaVerificacion,
@@ -9218,8 +9411,27 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
       }
     });
 
-    // Cargar el banco de preguntas desde el backend
-    this._bancoService.obtenerPorRol(item.id).subscribe({
+    // Cargar el banco de preguntas desde el backend (o heredar el del Examen Final si aplica)
+    const cargarBanco$ = (!this.bancoPreguntasCargado(item) && item.puedeAutoHeredarFinal)
+      ? this._bancoService.reutilizarBancoFinal(item.id).pipe(
+          tap(() => {
+            this.estadoBancos.update(mapa => ({ ...mapa, [item.id]: true }));
+            this.evaluaciones.update(lista => lista.map(ev => ev.id === item.id
+              ? {
+                  ...ev,
+                  etapa: 'Validado',
+                  bancoPreguntasCargado: true,
+                  estadoVerificacion: 'VERIFICADO',
+                  puedeAutoHeredarFinal: false,
+                  origenBancoSegundaInstancia: 'FINAL_HEREDADO'
+                }
+              : ev));
+          }),
+          switchMap(() => this._bancoService.obtenerPorRol(item.id))
+        )
+      : this._bancoService.obtenerPorRol(item.id);
+
+    cargarBanco$.subscribe({
       next: banco => {
         this.bancoSeleccionado.set(banco);
       },

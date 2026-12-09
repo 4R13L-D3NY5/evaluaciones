@@ -1054,6 +1054,25 @@ def _compilar_typst(typ_path: str, pdf_path: str) -> None:
         typst.compile(typ_path, output=pdf_path)
 
 
+def _resolver_semilla_variante(letra: str, rol: dict[str, Any] | None) -> int:
+    """Calcula una semilla determinista por letra y por examen (rol_id)."""
+    if letra in config.SEED_POR_VARIANTE:
+        seed_base = config.SEED_POR_VARIANTE[letra]
+    else:
+        # Mantiene una semilla estable también para AA, AB, etc.
+        valor = 0
+        for caracter in letra:
+            valor = valor * 26 + (ord(caracter) - ord("A") + 1)
+        seed_base = 100 + valor * 53
+
+    rol_id = str((rol or {}).get("id") or "").strip()
+    if not rol_id:
+        return seed_base
+    digest = hashlib.sha256(f"{rol_id}:{letra}".encode("utf-8")).digest()
+    # Acota la semilla a 31 bits positivos para compatibilidad con Integer/int4 en Java y PostgreSQL.
+    return (seed_base + int.from_bytes(digest[:4], "big")) & 0x7FFFFFFF
+
+
 def generar_variante(
     letra: str,
     reactivos: list[dict[str, Any]],
@@ -1066,14 +1085,7 @@ def generar_variante(
     incluir_clave: bool = False,
 ) -> dict[str, Any]:
     generation_config = normalizar_configuracion_generacion(configuracion, rol)
-    if letra in config.SEED_POR_VARIANTE:
-        seed = config.SEED_POR_VARIANTE[letra]
-    else:
-        # Mantiene una semilla estable también para AA, AB, etc.
-        valor = 0
-        for caracter in letra:
-            valor = valor * 26 + (ord(caracter) - ord("A") + 1)
-        seed = 100 + valor * 53
+    seed = _resolver_semilla_variante(letra, rol)
     # La generación oficial aplica la selección institucional de 30 reactivos
     # y distribuye las tipologías entre variantes. La previsualización tiene
     # otro objetivo: permitir que el docente revise el banco completo, por lo

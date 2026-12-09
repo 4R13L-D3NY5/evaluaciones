@@ -7,7 +7,7 @@ import { EvaluacionesStorageService } from '../../core/services/evaluaciones-sto
 import { UnitepcGatewayService } from '../../core/services/unitepc-gateway.service';
 import { BranchOffice, Career, Course, GroupItem } from '../../core/models/unitepc-gateway.models';
 import { RolExamenResponse, RolExamenService } from '../../core/services/rol-examen.service';
-import { BancoPreguntasResponse, BancoPreguntasService } from '../../core/services/banco-preguntas.service';
+import { BancoPreguntasResponse, BancoPreguntasService, OrigenFinalBancoResponse } from '../../core/services/banco-preguntas.service';
 import { ConfiguracionEvaluacionesService } from '../../core/services/configuracion-evaluaciones.service';
 import { AuthService } from '../../core/services/auth.service';
 import { GeneracionTypstService } from '../../core/services/generacion-typst.service';
@@ -622,6 +622,36 @@ export interface DiaCalendario {
                   </div>
                 </div>
               }
+
+          @if (!bancoRegistrado() && origenFinalBanco()?.esSegundaInstancia && rolPuedeCargarBanco()) {
+            @if (origenFinalBanco()?.finalSinCartilla) {
+              <div class="rounded-2xl border border-rose-300 bg-rose-50 p-4 flex items-start gap-3 text-xs text-rose-900 shadow-xs">
+                <i class="pi pi-exclamation-triangle text-rose-600 text-base mt-0.5 shrink-0"></i>
+                <div>
+                  <strong class="font-black block">2da Instancia (51 preguntas) · Carga obligatoria de Banco Excel</strong>
+                  <p class="mt-0.5">{{ origenFinalBanco()?.mensaje }}</p>
+                </div>
+              </div>
+            } @else if (origenFinalBanco()?.tieneBancoFinal) {
+              <div class="rounded-2xl border border-indigo-300 bg-indigo-50/80 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-indigo-950 shadow-xs">
+                <div class="flex items-start gap-3">
+                  <i class="pi pi-clone text-indigo-600 text-base mt-0.5 shrink-0"></i>
+                  <div>
+                    <strong class="font-black block">2da Instancia (51 preguntas) · Banco del Examen Final disponible</strong>
+                    <p class="mt-0.5 text-indigo-900">{{ origenFinalBanco()?.mensaje }}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  (click)="reutilizarBancoDesdeFinal()"
+                  [disabled]="reutilizandoBancoFinal()"
+                  class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-black text-xs inline-flex items-center gap-2 shrink-0 cursor-pointer transition-colors disabled:opacity-50">
+                  <i [class]="reutilizandoBancoFinal() ? 'pi pi-spin pi-spinner' : 'pi pi-copy'" class="text-xs"></i>
+                  <span>{{ reutilizandoBancoFinal() ? 'Cargando banco...' : 'Usar Banco del Examen Final' }}</span>
+                </button>
+              </div>
+            }
+          }
 
           <!-- Zona Principal de Validación y Acciones de Aprobación -->
           <div class="bg-card border border-border rounded-2xl p-6 shadow-xs space-y-5">
@@ -4512,6 +4542,13 @@ export class BancoPreguntasComponent implements OnInit {
       return;
     }
 
+    this.origenFinalBanco.set(null);
+    if (rol.tipoParcial && (rol.tipoParcial.toLowerCase().includes('2da') || rol.tipoParcial.toLowerCase().includes('segunda'))) {
+      this._bancoService.obtenerOrigenFinal(rol.id).pipe(catchError(() => of(null))).subscribe(origen => {
+        this.origenFinalBanco.set(origen);
+      });
+    }
+
     this.cargandoBancoPersistido.set(true);
     this._bancoService.obtenerPorRol(rol.id).pipe(
       catchError(() => of(null))
@@ -4519,6 +4556,31 @@ export class BancoPreguntasComponent implements OnInit {
       this.bancoPersistido.set(banco);
       this.bancoRegistrado.set(!!banco);
       this.cargandoBancoPersistido.set(false);
+    });
+  }
+
+  public origenFinalBanco = signal<OrigenFinalBancoResponse | null>(null);
+  public reutilizandoBancoFinal = signal<boolean>(false);
+
+  public reutilizarBancoDesdeFinal(): void {
+    const rol = this.rolExamenActivo();
+    if (!rol || this.reutilizandoBancoFinal()) return;
+    this.reutilizandoBancoFinal.set(true);
+    this._bancoService.reutilizarBancoFinal(rol.id).subscribe({
+      next: res => {
+        this.reutilizandoBancoFinal.set(false);
+        if (!res?.exito) {
+          this._mostrarToast(res?.erroresValidacion?.join(' · ') || res?.mensaje || 'No se pudo reutilizar el banco del Examen Final.', 'error');
+          return;
+        }
+        this._mostrarToast(res.mensaje || 'Banco del Examen Final aplicado a 2da Instancia.', 'success');
+        this.bancoRegistrado.set(true);
+        this._bancoService.obtenerPorRol(rol.id).pipe(catchError(() => of(null))).subscribe(b => this.bancoPersistido.set(b));
+      },
+      error: err => {
+        this.reutilizandoBancoFinal.set(false);
+        this._mostrarToast(err?.error?.message || 'Error al reutilizar el banco del Examen Final.', 'error');
+      }
     });
   }
 

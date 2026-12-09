@@ -109,14 +109,25 @@ interface InstanciaImportacionItem {
                 <i class="pi pi-file-excel"></i>
                 <span>Subir Excel</span>
               </button>
-
-              <button
-                (click)="abrirModalSubirInstancias()"
-                class="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer">
-                <i class="pi pi-calendar-plus"></i>
-                <span>Subir 2da Instancia</span>
-              </button>
             }
+
+          @if (puedeVerBotonSubirInstancias()) {
+            <button
+              (click)="abrirModalSubirInstancias()"
+              class="bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer">
+              <i class="pi pi-calendar-plus"></i>
+              <span>Subir 2da Instancia</span>
+            </button>
+          }
+
+          @if (puedeVerBotonProgramarSegundaInstancia()) {
+            <button
+              (click)="abrirModalSegundaInstanciaIndividual()"
+              class="bg-fuchsia-600 hover:bg-fuchsia-700 text-white font-bold text-xs py-2.5 px-4 rounded-xl flex items-center gap-2 shadow-xs transition-transform hover:scale-102 cursor-pointer">
+              <i class="pi pi-calendar-plus"></i>
+              <span>Programar 2da Instancia</span>
+            </button>
+          }
 
           @if (puedeVerBotonAnadirExamen()) {
             <button
@@ -718,7 +729,13 @@ interface InstanciaImportacionItem {
               <p class="mt-1 text-[10px]">La sede y carrera se toman de los filtros seleccionados en esta pantalla.</p>
             </div>
 
-            <label class="border-2 border-dashed border-border hover:border-rose-500 rounded-xl p-6 text-center space-y-2 bg-muted/20 hover:bg-muted/40 transition-all cursor-pointer block">
+            <label
+              (dragover)="onInstanciasDragOver($event)"
+              (dragleave)="onInstanciasDragLeave($event)"
+              (drop)="onInstanciasDrop($event)"
+              [class.border-rose-500]="instanciasDragActivo()"
+              [class.bg-rose-50]="instanciasDragActivo()"
+              class="border-2 border-dashed border-border hover:border-rose-500 rounded-xl p-6 text-center space-y-2 bg-muted/20 hover:bg-muted/40 transition-all cursor-pointer block">
               <input type="file" (change)="onArchivoInstanciasSeleccionado($event)" accept=".xlsx, .xls" class="hidden">
               <i class="pi pi-cloud-upload text-3xl text-rose-600"></i>
               <div class="text-xs font-bold text-foreground">
@@ -907,8 +924,15 @@ interface InstanciaImportacionItem {
 
             <!-- SECCIÓN 2: DATOS FALTANTES QUE SÍ DEBE LLENAR EL USUARIO PARA EL EXAMEN -->
             <div class="border-t border-border pt-3 space-y-3">
-              <div class="text-[10px] font-extrabold uppercase tracking-wider text-primary flex items-center gap-1">
-                <i class="pi pi-pencil text-[10px]"></i> 2. Parámetros de la Evaluación a Registrar
+              <div class="flex items-center justify-between gap-2">
+                <div class="text-[10px] font-extrabold uppercase tracking-wider text-primary flex items-center gap-1">
+                  <i class="pi pi-pencil text-[10px]"></i> 2. Parámetros de la Evaluación a Registrar
+                </div>
+                @if (modoSoloSegundaInstancia()) {
+                  <span class="rounded-full bg-rose-100 text-rose-800 border border-rose-200 px-2.5 py-0.5 text-[10px] font-black">
+                    Semana 20 · 2da Instancia · Con Cartilla
+                  </span>
+                }
               </div>
 
               <div class="grid grid-cols-2 gap-3 text-xs">
@@ -916,11 +940,13 @@ interface InstanciaImportacionItem {
                 <!-- Tipo de Examen -->
                 <div>
                   <label class="block font-bold text-muted-foreground mb-1">Tipo de Evaluación</label>
-                  <select [(ngModel)]="formTipo" class="w-full bg-muted border border-border rounded-xl px-3 py-2 text-xs font-bold text-foreground outline-none focus:border-primary cursor-pointer">
+                  <select [(ngModel)]="formTipo" [disabled]="modoSoloSegundaInstancia()" class="w-full bg-muted border border-border rounded-xl px-3 py-2 text-xs font-bold text-foreground outline-none focus:border-primary cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed">
                     <option value="1er Parcial">1er Parcial</option>
                     <option value="2do Parcial">2do Parcial</option>
                     <option value="Final">Examen Final</option>
-                    <option value="2da Instancia">2da Instancia</option>
+                    @if (!esDirectorCarrera() || permitirDirectorSegundaInstancia() || itemEditando()?.tipo === '2da Instancia' || modoSoloSegundaInstancia()) {
+                      <option value="2da Instancia">2da Instancia</option>
+                    }
                   </select>
                 </div>
 
@@ -946,7 +972,8 @@ interface InstanciaImportacionItem {
                       <span class="block text-[10px] font-bold text-muted-foreground mb-1">Hora de inicio</span>
                       <input
                         type="time"
-                        [(ngModel)]="formHoraInicio"
+                        [ngModel]="formHoraInicio"
+                        (ngModelChange)="onHoraInicioChange($event)"
                         aria-label="Hora de inicio del examen"
                         class="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs font-mono font-bold text-foreground outline-none focus:border-primary">
                     </label>
@@ -955,19 +982,23 @@ interface InstanciaImportacionItem {
                       <input
                         type="time"
                         [(ngModel)]="formHoraFin"
+                        [readonly]="modoSoloSegundaInstancia()"
+                        [class.opacity-75]="modoSoloSegundaInstancia()"
                         aria-label="Hora de conclusión del examen"
                         class="w-full bg-white border border-border rounded-xl px-3 py-2 text-xs font-mono font-bold text-foreground outline-none focus:border-primary">
                     </label>
                   </div>
                   <p class="mt-1.5 text-[10px] text-muted-foreground">
-                    El horario habitual de SEA se carga como referencia y puedes modificarlo antes de guardar.
+                    {{ modoSoloSegundaInstancia()
+                      ? 'En 2da Instancia la hora de conclusión se calcula automáticamente 90 minutos después de la hora de inicio.'
+                      : 'El horario habitual de SEA se carga como referencia y puedes modificarlo antes de guardar.' }}
                   </p>
                 </div>
 
                 <!-- Modalidad de Evaluación -->
                 <div class="col-span-2">
                   <label class="block font-bold text-muted-foreground mb-1">Modalidad de Examen</label>
-                  <select [(ngModel)]="formModalidad" class="w-full bg-muted border border-border rounded-xl px-3 py-2 text-xs font-bold text-foreground outline-none focus:border-primary cursor-pointer">
+                  <select [(ngModel)]="formModalidad" [disabled]="modoSoloSegundaInstancia()" class="w-full bg-muted border border-border rounded-xl px-3 py-2 text-xs font-bold text-foreground outline-none focus:border-primary cursor-pointer disabled:opacity-75 disabled:cursor-not-allowed">
                     <option value="PRESENCIAL_CARTILLA">🟦 Con Cartilla</option>
                     <option value="PRESENCIAL_SIN_CARTILLA">🟩 Sin Cartilla</option>
                     <option value="VIRTUAL">🟪 Virtual</option>
@@ -1535,6 +1566,9 @@ export class RolExamenesComponent implements OnInit {
   public readonly permitirDirectorEdicionRoles = computed(() => {
     return this._configuracionService.configuracion().permitirDirectorEdicionRoles ?? true;
   });
+  public readonly permitirDirectorSegundaInstancia = computed(() => {
+    return this._configuracionService.configuracion().permitirDirectorSegundaInstancia ?? true;
+  });
 
   public puedeVerBotonEditar(row?: RolExamenItem): boolean {
     if (this.esAdministrador() || this.esResponsable()) return true;
@@ -1546,6 +1580,16 @@ export class RolExamenesComponent implements OnInit {
     }
     return false;
   }
+
+  public readonly puedeVerBotonSubirInstancias = computed(() =>
+    this.esAdministrador() || this.esResponsable()
+  );
+
+  public readonly puedeVerBotonProgramarSegundaInstancia = computed(() =>
+    this.esAdministrador()
+    || this.esResponsable()
+    || (this.esDirectorCarrera() && this.permitirDirectorSegundaInstancia())
+  );
 
   public readonly puedeVerBotonAnadirExamen = computed(() => {
     if (this.esAdministrador() || this.esResponsable()) return true;
@@ -1613,12 +1657,14 @@ export class RolExamenesComponent implements OnInit {
   public excelAdvertenciasProgramacion = signal<AdvertenciaProgramacionImportacion[]>([]);
 
   public dialogSubirInstancias = signal<boolean>(false);
+  public instanciasDragActivo = signal<boolean>(false);
   public instanciasCargadasNombre = signal<string | null>(null);
   public instanciasItemsImportados = signal<InstanciaImportacionItem[]>([]);
   public instanciasErroresImportacion = signal<string[]>([]);
   public instanciasAdvertenciasHorario = signal<AdvertenciaHorarioImportacion[]>([]);
 
   public dialogFormulario = signal<boolean>(false);
+  public modoSoloSegundaInstancia = signal<boolean>(false);
   public itemEditando = signal<RolExamenItem | null>(null);
 
   // Formulario
@@ -2091,8 +2137,8 @@ export class RolExamenesComponent implements OnInit {
   }
 
   public abrirModalSubirInstancias(): void {
-    if (!this.esAdministrador()) {
-      this._mostrarToast('Solo el administrador del sistema puede subir roles de segunda instancia.');
+    if (!this.puedeVerBotonSubirInstancias()) {
+      this._mostrarToast('No tienes permiso para subir roles de segunda instancia.');
       return;
     }
     this.instanciasCargadasNombre.set(null);
@@ -2135,9 +2181,40 @@ export class RolExamenesComponent implements OnInit {
     this._mostrarToast('Se descargó la plantilla de 2da Instancia.');
   }
 
+  public onInstanciasDragOver(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.instanciasDragActivo.set(true);
+  }
+
+  public onInstanciasDragLeave(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.instanciasDragActivo.set(false);
+  }
+
+  public onInstanciasDrop(event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    this.instanciasDragActivo.set(false);
+    const file = event.dataTransfer?.files?.[0];
+    if (!file) return;
+    const nombre = file.name.toLowerCase();
+    if (!nombre.endsWith('.xlsx') && !nombre.endsWith('.xls')) {
+      this._mostrarToast('Solo se permiten archivos Excel (.xlsx o .xls).');
+      return;
+    }
+    this._procesarArchivoInstancias(file);
+  }
+
   public onArchivoInstanciasSeleccionado(event: any): void {
     const file = event.target.files?.[0];
     if (!file) return;
+    this._procesarArchivoInstancias(file);
+    event.target.value = '';
+  }
+
+  private _procesarArchivoInstancias(file: File): void {
 
     this.instanciasCargadasNombre.set(file.name);
     this.instanciasItemsImportados.set([]);
@@ -2207,12 +2284,12 @@ export class RolExamenesComponent implements OnInit {
         const items: InstanciaImportacionItem[] = [];
         const errores: string[] = [];
         const advertencias: AdvertenciaHorarioImportacion[] = [];
-        const clavesExactas = new Set<string>();
-        const siguienteVersion = new Map<string, number>();
-        for (const existente of this.examenes()) {
-          const clave = this._claveVersion(existente.seaGroupId, '2da Instancia');
-          siguienteVersion.set(clave, Math.max(siguienteVersion.get(clave) || 0, existente.version || 1));
-        }
+        const gruposConSegundaInstanciaActiva = new Set<string>(
+          this.examenes()
+            .filter(ex => ex.tipo === '2da Instancia' && ex.estado !== 'SUSPENDIDO')
+            .map(ex => this._claveVersion(ex.seaGroupId, '2da Instancia'))
+        );
+        const gruposEnArchivo = new Set<string>();
 
         filas.slice(indiceEncabezado + 1).forEach((row, indiceFila) => {
           const filaExcel = indiceEncabezado + indiceFila + 2;
@@ -2253,13 +2330,16 @@ export class RolExamenesComponent implements OnInit {
           }
 
           const claveVersion = this._claveVersion(grupo.groupId, '2da Instancia');
-          const claveExacta = `${claveVersion}|${fecha.iso}`;
-          if (clavesExactas.has(claveExacta)) {
-            errores.push(`Fila ${filaExcel}: la 2da Instancia de ${materia.courseCode} y grupo ${grupo.code} está repetida en el archivo.`);
+          if (gruposConSegundaInstanciaActiva.has(claveVersion)) {
+            errores.push(`Fila ${filaExcel}: el grupo ${grupo.code} de ${materia.courseCode} ya tiene una 2da Instancia registrada. Solo se permite una por grupo.`);
+            return;
+          }
+          if (gruposEnArchivo.has(claveVersion)) {
+            errores.push(`Fila ${filaExcel}: la 2da Instancia de ${materia.courseCode} y grupo ${grupo.code} está repetida en el archivo. Solo se permite una por grupo.`);
             return;
           }
 
-          const version = (siguienteVersion.get(claveVersion) || 0) + 1;
+          const version = 1;
           const horarioImportado = `${horaInicio} - ${horaFin}`;
           const horarios = grupo.schedules || [];
           const diaFecha = this._diaSemanaDeFecha(fecha.iso);
@@ -2302,8 +2382,7 @@ export class RolExamenesComponent implements OnInit {
             campus: horarioOficial?.campus || 'Por definir'
           };
           items.push({ fila: filaExcel, item });
-          clavesExactas.add(claveExacta);
-          siguienteVersion.set(claveVersion, version);
+          gruposEnArchivo.add(claveVersion);
         });
 
         this.instanciasItemsImportados.set(items);
@@ -2896,6 +2975,7 @@ export class RolExamenesComponent implements OnInit {
       return;
     }
     this.itemEditando.set(null);
+    this.modoSoloSegundaInstancia.set(false);
     const mats = this.materias();
     if (mats.length > 0) {
       this.onMateriaFormChange(mats[0].syllabusCourseId);
@@ -2923,6 +3003,7 @@ export class RolExamenesComponent implements OnInit {
       return;
     }
     this.itemEditando.set(item);
+    this.modoSoloSegundaInstancia.set(false);
     this.cargandoGrupoFormulario.set(false);
     const mat = this.materias().find(m => m.syllabusCourseId === item.seaSyllabusCourseId)
       || this.materias().find(m => m.courseCode === item.codigo)
@@ -2948,8 +3029,38 @@ export class RolExamenesComponent implements OnInit {
     }
   }
 
+  public abrirModalSegundaInstanciaIndividual(): void {
+    if (!this.puedeVerBotonProgramarSegundaInstancia() && !this.esAdministrador() && !this.esResponsable()) {
+      this._mostrarToast('No tienes permiso para programar 2das Instancias.');
+      return;
+    }
+    this.itemEditando.set(null);
+    this.modoSoloSegundaInstancia.set(true);
+    const mats = this.materias();
+    if (mats.length > 0) {
+      this.onMateriaFormChange(mats[0].syllabusCourseId);
+    } else {
+      this.formMateriaObj.set(null);
+      this.formGrupoObj.set(null);
+    }
+    this.formTipo = '2da Instancia';
+    this.formFecha = '2026-12-21';
+    this.formModalidad = 'PRESENCIAL_CARTILLA';
+    this._establecerHorarioFormulario(this.formGrupoObj());
+    this.formHoraFin = this._sumarMinutosHora(this.formHoraInicio, 90);
+    this.dialogFormulario.set(true);
+  }
+
+  public onHoraInicioChange(valor: string): void {
+    this.formHoraInicio = valor;
+    if (this.modoSoloSegundaInstancia()) {
+      this.formHoraFin = this._sumarMinutosHora(valor, 90);
+    }
+  }
+
   public cerrarModalFormulario(): void {
     this.dialogFormulario.set(false);
+    this.modoSoloSegundaInstancia.set(false);
   }
 
   public guardarExamenModal(): void {
@@ -3005,9 +3116,16 @@ export class RolExamenesComponent implements OnInit {
       }
     }
 
-    const conCartilla = this.formModalidad === 'PRESENCIAL_CARTILLA';
+    const soloSegunda = this.modoSoloSegundaInstancia();
+    const tipoFinal = soloSegunda ? '2da Instancia' : this.formTipo;
+    const modalidadFinal = soloSegunda ? 'PRESENCIAL_CARTILLA' : this.formModalidad;
+    const horaFinFinal = soloSegunda ? this._sumarMinutosHora(this.formHoraInicio, 90) : this.formHoraFin;
+    this.formTipo = tipoFinal;
+    this.formModalidad = modalidadFinal;
+    this.formHoraFin = horaFinFinal;
+    const conCartilla = modalidadFinal === 'PRESENCIAL_CARTILLA';
     const item: RolExamenItem = {
-      id: edit?.id || this._crearRolId(grp.groupId, this.formTipo, this.formFecha),
+      id: edit?.id || this._crearRolId(grp.groupId, tipoFinal, this.formFecha),
       seaGroupId: grp.groupId,
       seaSyllabusCourseId: mat.syllabusCourseId,
       sedeCode: sede.code,
@@ -3019,22 +3137,36 @@ export class RolExamenesComponent implements OnInit {
       tipoClase: grp.classType || 'TA',
       docenteNombre: grp.teacherName || this._nombreDocenteOficial(grp),
       docenteCI: grp.teacherIdentityNumber || '',
-      tipo: this.formTipo,
-      version: edit?.version || this._siguienteVersionLocal(grp.groupId, this.formTipo),
+      tipo: tipoFinal,
+      version: edit?.version || this._siguienteVersionLocal(grp.groupId, tipoFinal),
       estado: 'PROGRAMADO',
-      modalidad: this.formModalidad,
+      modalidad: modalidadFinal,
       conCartilla,
-      semana: edit?.semana || 1,
+      semana: soloSegunda ? 20 : (edit?.semana || 1),
       // El día mostrado debe corresponder a la fecha del examen. El horario
       // se registra desde el formulario; el aula y campus siguen proviniendo
       // del grupo oficial de SEA.
       dia: this._nombreDiaDeFecha(this.formFecha),
       fecha: this.formFecha,
       fechaDisplay: fechaDisp,
-      horario: `${this.formHoraInicio} - ${this.formHoraFin}`,
+      horario: `${this.formHoraInicio} - ${horaFinFinal}`,
       aula: sch?.classroom || edit?.aula || 'Por definir',
       campus: sch?.campus || edit?.campus || 'Por definir'
     };
+
+    if (!edit && this.formTipo === '2da Instancia') {
+      if (this.esDirectorCarrera() && !this.permitirDirectorSegundaInstancia()) {
+        this._mostrarToast('La programación de 2das Instancias para Directores de Carrera está deshabilitada en Administración.');
+        return;
+      }
+      const yaExiste = this.examenes().some(
+        ex => ex.seaGroupId === grp.groupId && ex.tipo === '2da Instancia' && ex.estado !== 'SUSPENDIDO'
+      );
+      if (yaExiste) {
+        this._mostrarToast(`El grupo ${grp.code} ya tiene una 2da Instancia activa. Solo se permite una por grupo.`);
+        return;
+      }
+    }
 
     const request = this._toRequest(item);
     const operacion = edit
@@ -3529,7 +3661,18 @@ export class RolExamenesComponent implements OnInit {
 
     const horarioHabitual = grupo?.schedules?.[0];
     this.formHoraInicio = this._normalizarHoraFormulario(horarioHabitual?.startTime || '08:15');
-    this.formHoraFin = this._normalizarHoraFormulario(horarioHabitual?.endTime || '09:45');
+    this.formHoraFin = this.modoSoloSegundaInstancia()
+      ? this._sumarMinutosHora(this.formHoraInicio, 90)
+      : this._normalizarHoraFormulario(horarioHabitual?.endTime || '09:45');
+  }
+
+  private _sumarMinutosHora(hora: string, minutosAgregar: number): string {
+    const coincidencia = String(hora || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (!coincidencia) return '09:45';
+    const totalMin = (Number(coincidencia[1]) * 60 + Number(coincidencia[2]) + minutosAgregar) % (24 * 60);
+    const hh = String(Math.floor(totalMin / 60)).padStart(2, '0');
+    const mm = String(totalMin % 60).padStart(2, '0');
+    return `${hh}:${mm}`;
   }
 
   private _normalizarHoraFormulario(valor: string): string {

@@ -282,6 +282,22 @@ def _detectar_centros_burbujas(
         if len(grupo) >= 10
     ]
 
+    # Si el recorte del escaneo incluyó los círculos del encabezado ("Correcto /
+    # Incorrecto") dentro del bounding box de la grilla, aparecen > 20 filas con
+    # un salto grande arriba (o abajo). Conservamos el bloque contiguo de 20
+    # filas con espaciado uniforme antes de validar.
+    if len(centros_x) == 15 and len(centros_y) > 20:
+        dy_mediana = float(np.median(np.diff(centros_y)))
+        while len(centros_y) > 20:
+            salto_inicio = centros_y[1] - centros_y[0]
+            salto_fin = centros_y[-1] - centros_y[-2]
+            if salto_inicio >= salto_fin and salto_inicio > 1.3 * dy_mediana:
+                centros_y.pop(0)
+            elif salto_fin > 1.3 * dy_mediana:
+                centros_y.pop()
+            else:
+                break
+
     # Inferencia de filas faltantes: si Hough detectó 18 o 19 filas (por marcas pesadas
     # de los estudiantes u oclusiones locales), no se descartan las filas válidas.
     # Se deduce la posición faltante a partir de la distancia mediana entre filas.

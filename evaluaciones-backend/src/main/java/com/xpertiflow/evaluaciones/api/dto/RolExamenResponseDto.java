@@ -47,6 +47,8 @@ public class RolExamenResponseDto {
     private boolean bancoPreguntasCargado;
     private boolean requiereVerificacion;
     private String estadoVerificacion;
+    private String origenBancoSegundaInstancia;
+    private boolean puedeAutoHeredarFinal;
     private Integer cantidadDevoluciones;
     private String verificadoPor;
     private LocalDateTime fechaVerificacion;

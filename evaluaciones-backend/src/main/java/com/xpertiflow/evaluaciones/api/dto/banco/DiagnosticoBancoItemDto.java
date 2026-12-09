@@ -20,5 +20,13 @@ public class DiagnosticoBancoItemDto {
     private String estadoVerificacion;
     private boolean recuperable;
     private String rolExamenIdOrigen;
+    private String sedeOrigen;
+    private String carreraOrigen;
+    private String materiaCodigoBanco;
+    private String materiaNombreBanco;
+    private String grupoBanco;
+    private String docenteRolActual;
+    private String docenteBanco;
+    private String alertaCoincidencia;
     private String detalleError;
 }

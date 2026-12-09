@@ -209,7 +209,8 @@ public class DiagnosticoBancosService {
             cifradoService.descifrarTexto(payload, contextoActual);
             return null;
         } catch (RuntimeException ex) {
-            String rolOrigen = buscarRolOrigenDescifrable(banco, rol, payload);
+            RolExamen rolOrigen = buscarRolOrigenDescifrable(banco, rol, payload);
+            String alerta = construirAlertaCoincidencia(rol, banco, rolOrigen);
             return DiagnosticoBancoItemDto.builder()
                     .bancoId(banco.getId())
                     .rolExamenId(rol.getId())
@@ -224,19 +225,64 @@ public class DiagnosticoBancosService {
                     .estadoFlujo(rol.getEstadoFlujo() != null ? rol.getEstadoFlujo().getValor() : "")
                     .estadoVerificacion(verif != null ? verif.getEstado() : null)
                     .recuperable(rolOrigen != null)
-                    .rolExamenIdOrigen(rolOrigen)
+                    .rolExamenIdOrigen(rolOrigen != null ? rolOrigen.getId() : null)
+                    .sedeOrigen(rolOrigen != null ? rolOrigen.getSedeCodigo() : null)
+                    .carreraOrigen(rolOrigen != null ? rolOrigen.getCarreraNombre() : null)
+                    .materiaCodigoBanco(banco.getMateriaCodigo())
+                    .materiaNombreBanco(banco.getMateriaNombre())
+                    .grupoBanco(banco.getGrupo())
+                    .docenteRolActual(rol.getDocenteNombre())
+                    .docenteBanco(banco.getDocenteAprobador())
+                    .alertaCoincidencia(alerta)
                     .detalleError(ex.getMessage())
                     .build();
         }
     }
 
-    private String buscarRolOrigenDescifrable(BancoPreguntas banco, RolExamen rolActual, BancoEncryptedPayload payload) {
-        LinkedHashSet<String> candidatos = new LinkedHashSet<>();
+    private String construirAlertaCoincidencia(RolExamen rolActual, BancoPreguntas banco, RolExamen rolOrigen) {
+        List<String> avisos = new ArrayList<>();
+        if (rolOrigen != null && rolOrigen.getSedeCodigo() != null
+                && !rolOrigen.getSedeCodigo().equalsIgnoreCase(rolActual.getSedeCodigo())) {
+            avisos.add("Sede distinta (" + rolOrigen.getSedeCodigo() + " vs " + rolActual.getSedeCodigo() + ")");
+        }
+        String carRol = normalizarTexto(rolActual.getCarreraNombre());
+        String carOrig = rolOrigen != null ? normalizarTexto(rolOrigen.getCarreraNombre()) : "";
+        if (!carRol.isEmpty() && !carOrig.isEmpty() && !carRol.equals(carOrig)) {
+            avisos.add("Carrera distinta (" + rolOrigen.getCarreraNombre() + " vs " + rolActual.getCarreraNombre() + ")");
+        }
+        String matRol = normalizarTexto(rolActual.getMateriaCodigo());
+        String matBanco = normalizarTexto(banco.getMateriaCodigo());
+        if (!matRol.isEmpty() && !matBanco.isEmpty() && !matRol.equals(matBanco)) {
+            avisos.add("Asignatura distinta (" + banco.getMateriaCodigo() + " vs " + rolActual.getMateriaCodigo() + ")");
+        }
+        String grpRol = normalizarTexto(rolActual.getGrupo());
+        String grpBanco = normalizarTexto(banco.getGrupo());
+        if (!grpRol.isEmpty() && !grpBanco.isEmpty() && !grpRol.equals(grpBanco)) {
+            avisos.add("Grupo distinto (" + banco.getGrupo() + " vs " + rolActual.getGrupo() + ")");
+        }
+        String docRol = normalizarTexto(rolActual.getDocenteNombre());
+        String docBanco = normalizarTexto(banco.getDocenteAprobador());
+        if (!docRol.isEmpty() && !docBanco.isEmpty() && !docRol.equals(docBanco)) {
+            avisos.add("Docente distinto (" + banco.getDocenteAprobador() + " vs " + rolActual.getDocenteNombre() + ")");
+        }
+        return avisos.isEmpty() ? null : String.join(" · ", avisos);
+    }
+
+    private String normalizarTexto(String texto) {
+        if (texto == null) return "";
+        return java.text.Normalizer.normalize(texto.trim(), java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "")
+                .replaceAll("\\s+", " ")
+                .toUpperCase(Locale.ROOT);
+    }
+
+    private RolExamen buscarRolOrigenDescifrable(BancoPreguntas banco, RolExamen rolActual, BancoEncryptedPayload payload) {
+        Map<String, RolExamen> candidatos = new LinkedHashMap<>();
 
         if (rolActual.getSeaGroupId() != null && !rolActual.getSeaGroupId().isBlank()) {
             for (RolExamen hermano : rolRepository.findBySeaGroupIdOrderByVersionDesc(rolActual.getSeaGroupId())) {
                 if (!hermano.getId().equals(rolActual.getId())) {
-                    candidatos.add(hermano.getId());
+                    candidatos.putIfAbsent(hermano.getId(), hermano);
                 }
             }
         }
@@ -245,15 +291,15 @@ public class DiagnosticoBancosService {
                     rolActual.getMateriaCodigo(), rolActual.getGrupo())) {
                 if (!hermano.getId().equals(rolActual.getId())
                         && Objects.equals(hermano.getTipoParcial(), rolActual.getTipoParcial())) {
-                    candidatos.add(hermano.getId());
+                    candidatos.putIfAbsent(hermano.getId(), hermano);
                 }
             }
         }
 
-        for (String candidatoId : candidatos) {
+        for (RolExamen candidato : candidatos.values()) {
             try {
-                cifradoService.descifrarTexto(payload, contextoBanco(banco.getId(), candidatoId));
-                return candidatoId;
+                cifradoService.descifrarTexto(payload, contextoBanco(banco.getId(), candidato.getId()));
+                return candidato;
             } catch (RuntimeException ignored) {
                 // Seguir probando candidatos
             }

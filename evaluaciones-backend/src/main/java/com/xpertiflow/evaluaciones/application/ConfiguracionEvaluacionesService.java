@@ -78,6 +78,7 @@ public class ConfiguracionEvaluacionesService {
         configuracion.setValidarCuotasGrupos(request.getValidarCuotasGrupos() != null ? request.getValidarCuotasGrupos() : true);
         configuracion.setValidarHabilitacionAlumnos(request.getValidarHabilitacionAlumnos() != null ? request.getValidarHabilitacionAlumnos() : true);
         configuracion.setPermitirDirectorEdicionRoles(request.getPermitirDirectorEdicionRoles() != null ? request.getPermitirDirectorEdicionRoles() : true);
+        configuracion.setPermitirDirectorSegundaInstancia(request.getPermitirDirectorSegundaInstancia() != null ? request.getPermitirDirectorSegundaInstancia() : true);
         if (request.getPeriodoEvaluacionDocenteAbierto() != null) {
             configuracion.setPeriodoEvaluacionDocenteAbierto(request.getPeriodoEvaluacionDocenteAbierto());
         }
@@ -299,6 +300,7 @@ public class ConfiguracionEvaluacionesService {
         configuracion.setValidarCuotasGrupos(true);
         configuracion.setValidarHabilitacionAlumnos(true);
         configuracion.setPermitirDirectorEdicionRoles(true);
+        configuracion.setPermitirDirectorSegundaInstancia(true);
         configuracion.setPeriodoEvaluacionDocenteAbierto(true);
         configuracion.setActualizadoPor("ADMIN_EVALUACIONES");
         configuracion.setActualizadoEn(LocalDateTime.now());
@@ -328,6 +330,7 @@ public class ConfiguracionEvaluacionesService {
         dto.setValidarCuotasGrupos(configuracion.getValidarCuotasGrupos() != null ? configuracion.getValidarCuotasGrupos() : true);
         dto.setValidarHabilitacionAlumnos(configuracion.getValidarHabilitacionAlumnos() != null ? configuracion.getValidarHabilitacionAlumnos() : true);
         dto.setPermitirDirectorEdicionRoles(configuracion.getPermitirDirectorEdicionRoles() != null ? configuracion.getPermitirDirectorEdicionRoles() : true);
+        dto.setPermitirDirectorSegundaInstancia(configuracion.getPermitirDirectorSegundaInstancia() != null ? configuracion.getPermitirDirectorSegundaInstancia() : true);
         dto.setPeriodoEvaluacionDocenteAbierto(configuracion.getPeriodoEvaluacionDocenteAbierto() != null ? configuracion.getPeriodoEvaluacionDocenteAbierto() : true);
         dto.setActualizadoEn(configuracion.getActualizadoEn());
         dto.setActualizadoPor(configuracion.getActualizadoPor());
@@ -353,7 +356,7 @@ public class ConfiguracionEvaluacionesService {
         estructura.put("1P", parcial(30, 7, 16, 7, 60, 15, 30, 15, 15, 30, 15, 0));
         estructura.put("2P", parcial(30, 7, 16, 7, 60, 15, 30, 15, 15, 30, 15, 0));
         estructura.put("FINAL", parcial(60, 15, 30, 15, 120, 30, 60, 30, 30, 60, 30, 0));
-        estructura.put("2DA_INSTANCIA", parcial(50, 10, 25, 15, 100, 20, 50, 30, 25, 50, 25, 0));
+        estructura.put("2DA_INSTANCIA", parcial(51, 10, 26, 15, 100, 20, 50, 30, 25, 50, 25, 0));
         return estructura;
     }
 

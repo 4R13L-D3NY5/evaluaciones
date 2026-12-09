@@ -3,6 +3,7 @@ package com.xpertiflow.evaluaciones.api.controller;
 import com.xpertiflow.evaluaciones.api.dto.banco.BancoPreguntasResponseDto;
 import com.xpertiflow.evaluaciones.api.dto.banco.CargaBancoResponseDto;
 import com.xpertiflow.evaluaciones.api.dto.banco.DiagnosticoBancosResponseDto;
+import com.xpertiflow.evaluaciones.api.dto.banco.OrigenFinalBancoDto;
 import com.xpertiflow.evaluaciones.api.dto.banco.ReparacionBancosRequestDto;
 import com.xpertiflow.evaluaciones.api.dto.banco.ReparacionBancosResponseDto;
 import com.xpertiflow.evaluaciones.application.banco.BancoPreguntasService;
@@ -55,6 +56,23 @@ public class BancoPreguntasController {
     @Operation(summary = "Obtener el banco de preguntas cargado para un rol de examen")
     public ResponseEntity<BancoPreguntasResponseDto> obtenerPorRol(@PathVariable String rolExamenId) {
         return ResponseEntity.ok(bancoPreguntasService.obtenerPorRolExamenId(rolExamenId));
+    }
+
+    @GetMapping("/{rolExamenId}/origen-final")
+    @PreAuthorize("@accesoAcademicoService.puedeAccederRol(#rolExamenId, authentication)")
+    @Operation(summary = "Consultar si una 2da Instancia puede heredar el banco del Examen Final o requiere carga obligatoria")
+    public ResponseEntity<OrigenFinalBancoDto> obtenerOrigenFinal(@PathVariable String rolExamenId) {
+        return ResponseEntity.ok(bancoPreguntasService.obtenerOrigenFinalParaSegundaInstancia(rolExamenId));
+    }
+
+    @PostMapping("/{rolExamenId}/reutilizar-final")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','DOCENTE') and @accesoAcademicoService.puedeAccederRol(#rolExamenId, authentication)")
+    @Operation(summary = "Clonar el banco de preguntas aprobado del Examen Final para la 2da Instancia")
+    public ResponseEntity<CargaBancoResponseDto> reutilizarBancoFinal(
+            @PathVariable String rolExamenId,
+            Authentication authentication) {
+        return ResponseEntity.ok(bancoPreguntasService.reutilizarBancoDesdeFinal(
+                rolExamenId, authentication != null ? authentication.getName() : "SISTEMA"));
     }
 
     @PostMapping("/{rolExamenId}/upload")

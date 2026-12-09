@@ -140,3 +140,76 @@ export interface TrasladoCalificacionesResultado {
   resultados: TrasladoCalificacionItemResultado[];
 }
 
+export interface ConsolidacionPracticoOrigen {
+  rolPracticoId: string;
+  grupo: string;
+  seaGroupId: string;
+  modalidad: string;
+  totalInscritos: number;
+  totalCalificados: number;
+  coincidenConTeorico: number;
+}
+
+export interface ConsolidacionEstudianteDetalle {
+  codigoEstudiante: string;
+  nombreCompleto: string;
+  estadoCruce: 'CUBIERTO' | 'FALTANTE' | 'SOBRANTE';
+  notaSobre60?: number;
+  notaSobre100?: number;
+  esReprogramado?: boolean;
+  rolOrigenId?: string;
+  grupoOrigen?: string;
+  rolDestinoSugeridoId?: string;
+  grupoDestinoSugerido?: string;
+  tieneNotaDisponible: boolean;
+  detalle: string;
+}
+
+export interface ConsolidacionTeoricoItem {
+  rolTeoricoId: string;
+  sedeCodigo: string;
+  carreraCodigo: string;
+  carreraNombre: string;
+  materiaCodigo: string;
+  materiaNombre: string;
+  grupoTeorico: string;
+  tipoParcial: string;
+  estadoFlujoTeorico: string;
+  modalidadTeorico: string;
+  totalInscritosTeorico: number;
+  totalNotasYaEnTeorico: number;
+  casoConsolidacion: 'EXACTO_1_A_1' | 'N_A_1_COMPLETO' | 'CON_FALTANTES_O_SOBRANTES';
+  totalCubiertos: number;
+  totalFaltantes: number;
+  totalSobrantes: number;
+  practicosOrigen: ConsolidacionPracticoOrigen[];
+  detallesEstudiantes: ConsolidacionEstudianteDetalle[];
+}
+
+export interface ConsolidacionPracticosReporte {
+  sedeCodigo: string;
+  carreraCodigo?: string;
+  tipoParcial: string;
+  totalTeoricosAnalizados: number;
+  totalExactos1a1: number;
+  totalNa1Completos: number;
+  totalConDiscrepancias: number;
+  items: ConsolidacionTeoricoItem[];
+}
+
+export interface MigrarPracticosATeoricoRequest {
+  rolTeoricoId: string;
+  rolPracticoIds: string[];
+  sobrescribirExistentes?: boolean;
+  codigosEstudiantesPermitidos?: string[];
+}
+
+export interface MigrarPracticosATeoricoResultado {
+  rolTeoricoId: string;
+  grupoTeorico: string;
+  migrados: number;
+  omitidos: number;
+  errores: string[];
+  detalles: string[];
+}
+

@@ -1,5 +1,6 @@
 package com.xpertiflow.evaluaciones.api.controller;
 
+import com.xpertiflow.evaluaciones.api.dto.generacion.GeneracionRezagadosRequestDto;
 import com.xpertiflow.evaluaciones.api.dto.generacion.GeneracionTypstRequestDto;
 import com.xpertiflow.evaluaciones.api.dto.generacion.GeneracionTypstResultadoDto;
 import com.xpertiflow.evaluaciones.api.dto.generacion.GeneracionColaResponseDto;
@@ -36,6 +37,15 @@ public class GeneracionTypstController {
     public ResponseEntity<GeneracionTypstResultadoDto> solicitar(@Valid @RequestBody GeneracionTypstRequestDto request,
                                                                   Authentication authentication) {
         return ResponseEntity.ok(generacionTypstService.solicitarGeneracion(request, authentication));
+    }
+
+    @PostMapping("/rezagados")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','PERSONAL_EVALUACIONES') and @accesoAcademicoService.puedeAccederRol(#request.rolExamenId, authentication)")
+    @Operation(summary = "Generar nuevas variantes de examen para estudiantes rezagados seleccionados")
+    public ResponseEntity<GeneracionTypstResultadoDto> solicitarRezagados(
+            @Valid @RequestBody GeneracionRezagadosRequestDto request,
+            Authentication authentication) {
+        return ResponseEntity.ok(generacionTypstService.solicitarGeneracionRezagados(request, authentication));
     }
 
     @PostMapping("/previsualizacion")

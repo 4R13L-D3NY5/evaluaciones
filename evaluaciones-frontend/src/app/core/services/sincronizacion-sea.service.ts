@@ -9,7 +9,10 @@ import {
   DiscrepanciaGrupoReporte,
   DetectarDiscrepanciasRequest,
   TrasladoCalificacionesRequest,
-  TrasladoCalificacionesResultado
+  TrasladoCalificacionesResultado,
+  ConsolidacionPracticosReporte,
+  MigrarPracticosATeoricoRequest,
+  MigrarPracticosATeoricoResultado
 } from '../models/sincronizacion-sea.models';
 
 export type {
@@ -91,5 +94,21 @@ export class SincronizacionSeaService {
    */
   public trasladarCalificaciones(request: TrasladoCalificacionesRequest): Observable<TrasladoCalificacionesResultado> {
     return this._http.post<TrasladoCalificacionesResultado>(`${this._discrepanciasUrl}/trasladar`, request);
+  }
+
+  public detectarPracticosATeorico(
+    sedeCodigo: string,
+    carreraCodigo?: string,
+    tipoParcial: string = 'TODOS'
+  ): Observable<ConsolidacionPracticosReporte> {
+    let params = new HttpParams().set('sedeCodigo', sedeCodigo).set('tipoParcial', tipoParcial);
+    if (carreraCodigo && carreraCodigo !== 'TODAS') {
+      params = params.set('carreraCodigo', carreraCodigo);
+    }
+    return this._http.get<ConsolidacionPracticosReporte>(`${this._baseUrl}/practicos-a-teorico/detectar`, { params });
+  }
+
+  public migrarPracticosATeorico(request: MigrarPracticosATeoricoRequest): Observable<MigrarPracticosATeoricoResultado> {
+    return this._http.post<MigrarPracticosATeoricoResultado>(`${this._baseUrl}/practicos-a-teorico/migrar`, request);
   }
 }

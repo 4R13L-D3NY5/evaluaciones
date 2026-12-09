@@ -34,6 +34,8 @@ export interface RolExamenResponse {
   bancoPreguntasCargado: boolean;
   requiereVerificacion?: boolean;
   estadoVerificacion?: 'PENDIENTE' | 'VERIFICADO' | 'DEVUELTO' | null;
+  origenBancoSegundaInstancia?: 'FINAL_HEREDADO' | 'NUEVO' | null;
+  puedeAutoHeredarFinal?: boolean;
   cantidadDevoluciones?: number;
   verificadoPor?: string;
   fechaVerificacion?: string;
