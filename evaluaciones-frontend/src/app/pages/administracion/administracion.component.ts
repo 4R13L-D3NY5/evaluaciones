@@ -1014,7 +1014,7 @@ export interface ParcialConfig {
               }
 
               <!-- Bandeja de Aprobación de Modificaciones de Exámenes (Vicerrectorado) -->
-              @if (mostrarApartadosDelegadosAdmin) {
+              @if (esSoloVicerrector()) {
               <div class="bg-card border border-border rounded-xl p-5 shadow-xs space-y-4">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b border-border pb-3 gap-2">
                   <div class="flex items-center gap-2">
