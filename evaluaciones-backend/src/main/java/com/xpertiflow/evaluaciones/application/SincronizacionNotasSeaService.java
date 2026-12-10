@@ -386,6 +386,10 @@ public class SincronizacionNotasSeaService {
             Long oldCode = parseStudentOldCode(codigo);
 
             Integer score = parseScore(cal.getNotaSobre100());
+            if (rol.getTipoParcial() == com.xpertiflow.evaluaciones.domain.enums.TipoParcial.SEGUNDA_INSTANCIA
+                    && ("AUSENTE".equalsIgnoreCase(cal.getEstadoCalificacion()) || score == null || score <= 0)) {
+                score = null;
+            }
             boolean reprogramado = Boolean.TRUE.equals(cal.getEsReprogramado());
 
             String nombre = cal.getEstudianteNombreCompleto();

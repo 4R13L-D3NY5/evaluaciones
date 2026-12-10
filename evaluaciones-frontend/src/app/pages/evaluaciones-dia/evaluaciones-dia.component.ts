@@ -2956,6 +2956,14 @@ interface CampusDisponible extends Campus {
                     <span class="block text-[10px] uppercase tracking-wide font-black text-indigo-900">Impresora utilizada (opcional)</span>
                     <input type="text" [ngModel]="impresoraCalificacionOmr()" (ngModelChange)="impresoraCalificacionOmr.set($event)" placeholder="Ej. HP-Laser-01" class="mt-1 w-full bg-white border border-indigo-200 rounded-lg px-3 py-2 text-xs font-bold text-indigo-950" />
                   </label>
+                  <label class="mt-2.5 flex items-center gap-2 text-xs font-bold text-indigo-950 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      [ngModel]="permitirCantidadDiferenteOmr()"
+                      (ngModelChange)="permitirCantidadDiferenteOmr.set($event)"
+                      class="w-3.5 h-3.5 text-indigo-600 rounded border-indigo-300 cursor-pointer" />
+                    <span>Permitir calificar cantidad diferente al grupo (parcial / 2da instancia)</span>
+                  </label>
                   @if (archivoOmrSeleccionado()) {
                     <div class="font-mono font-bold text-indigo-700 mt-2"><i class="pi pi-file mr-1"></i>{{ archivoOmrSeleccionado()?.name }}</div>
                   }
@@ -5476,6 +5484,7 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
   public evaluacionSeleccionadaOmr = signal<EvaluacionItemUI | null>(null);
   public archivoOmrSeleccionado = signal<File | null>(null);
   public impresoraCalificacionOmr = signal<string>('');
+  public permitirCantidadDiferenteOmr = signal<boolean>(false);
   public procesandoCalificacionOmr = signal<boolean>(false);
   public guardandoCalificacionOmr = signal<boolean>(false);
   public resultadoCalificacionOmr = signal<OmrJobResponse | null>(null);
@@ -7340,6 +7349,7 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
     this.evaluacionSeleccionadaOmr.set(item);
     this.archivoOmrSeleccionado.set(null);
     this.impresoraCalificacionOmr.set('');
+    this.permitirCantidadDiferenteOmr.set(false);
     this.resultadoCalificacionOmr.set(null);
     this.edicionesOmr.set({});
     this.edicionesRespuestasOmr.set({});
@@ -7381,6 +7391,7 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
     this.evaluacionSeleccionadaOmr.set(null);
     this.archivoOmrSeleccionado.set(null);
     this.impresoraCalificacionOmr.set('');
+    this.permitirCantidadDiferenteOmr.set(false);
     this.resultadoCalificacionOmr.set(null);
     this.edicionesOmr.set({});
     this.edicionesRespuestasOmr.set({});
@@ -7554,7 +7565,12 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
     this.mensajeCalificacionOmr.set(null);
     this._iniciarProgresoCalificacionOmr();
 
-    this._omrService.procesar(item.id, archivo, this.impresoraCalificacionOmr()).subscribe({
+    this._omrService.procesar(
+      item.id,
+      archivo,
+      this.impresoraCalificacionOmr(),
+      this.permitirCantidadDiferenteOmr()
+    ).subscribe({
       next: aceptado => this._esperarResultadoCalificacionOmr(aceptado.jobId),
       error: err => {
         this._detenerProgresoCalificacionOmr();

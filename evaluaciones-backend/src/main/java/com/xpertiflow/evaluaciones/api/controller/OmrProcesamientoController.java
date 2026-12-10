@@ -64,8 +64,10 @@ public class OmrProcesamientoController {
     @Operation(summary = "Enviar un escaneo de cartillas al motor OMR")
     public ResponseEntity<JsonNode> procesar(@PathVariable String rolExamenId,
                                              @RequestParam("file") MultipartFile archivo,
-                                             @RequestParam(required = false) String impresora) {
-        return ResponseEntity.accepted().body(omrProcesamientoService.solicitar(rolExamenId, archivo, impresora));
+                                             @RequestParam(required = false) String impresora,
+                                             @RequestParam(required = false, defaultValue = "false") boolean permitirCantidadDiferente) {
+        return ResponseEntity.accepted().body(
+                omrProcesamientoService.solicitar(rolExamenId, archivo, impresora, permitirCantidadDiferente));
     }
 
     @PostMapping("/{rolExamenId}/procesar-lectura")

@@ -90,26 +90,31 @@ public class OmrProcesamientoService {
     private final Map<String, JsonNode> resultados = new ConcurrentHashMap<>();
 
     public JsonNode solicitar(String rolExamenId, MultipartFile archivo) {
-        return solicitar(rolExamenId, archivo, "CALIFICACION", null);
+        return solicitar(rolExamenId, archivo, "CALIFICACION", null, false);
     }
 
     public JsonNode solicitar(String rolExamenId, MultipartFile archivo, String impresora) {
-        return solicitar(rolExamenId, archivo, "CALIFICACION", impresora);
+        return solicitar(rolExamenId, archivo, "CALIFICACION", impresora, false);
+    }
+
+    public JsonNode solicitar(String rolExamenId, MultipartFile archivo, String impresora, boolean permitirCantidadDiferente) {
+        return solicitar(rolExamenId, archivo, "CALIFICACION", impresora, permitirCantidadDiferente);
     }
 
     public JsonNode solicitarLecturaConciliacion(String rolExamenId, MultipartFile archivo) {
-        return solicitar(rolExamenId, archivo, "LECTURA_CONCILIACION", null);
+        return solicitar(rolExamenId, archivo, "LECTURA_CONCILIACION", null, false);
     }
 
     public JsonNode solicitarLecturaConciliacion(String rolExamenId, MultipartFile archivo, String impresora) {
-        return solicitar(rolExamenId, archivo, "LECTURA_CONCILIACION", impresora);
+        return solicitar(rolExamenId, archivo, "LECTURA_CONCILIACION", impresora, false);
     }
 
-    private JsonNode solicitar(String rolExamenId, MultipartFile archivo, String modo, String impresora) {
+    private JsonNode solicitar(String rolExamenId, MultipartFile archivo, String modo, String impresora,
+                               boolean permitirCantidadDiferente) {
         if (archivo == null || archivo.isEmpty()) {
             throw new IllegalArgumentException("Debe seleccionar un PDF o imagen escaneada.");
         }
-        validarCantidadPaginas(rolExamenId, archivo);
+        validarCantidadPaginas(rolExamenId, archivo, permitirCantidadDiferente);
         String jobId = "OMR-" + UUID.randomUUID();
         String original = archivo.getOriginalFilename() == null ? "" : archivo.getOriginalFilename().toLowerCase(Locale.ROOT);
         String extension = original.endsWith(".pdf") ? ".pdf" : original.endsWith(".jpg") || original.endsWith(".jpeg") ? ".jpg" : ".png";
@@ -136,7 +141,7 @@ public class OmrProcesamientoService {
         }
     }
 
-    private void validarCantidadPaginas(String rolExamenId, MultipartFile archivo) {
+    private void validarCantidadPaginas(String rolExamenId, MultipartFile archivo, boolean permitirCantidadDiferente) {
         RolExamen rol = rolExamenRepository.findById(rolExamenId)
                 .orElseThrow(() -> new IllegalArgumentException("Rol de examen no encontrado: " + rolExamenId));
         if (rol.getModalidad() != ModalidadExamen.PRESENCIAL_CARTILLA) {
@@ -149,6 +154,15 @@ public class OmrProcesamientoService {
         }
 
         int paginas = contarPaginas(archivo);
+        if (permitirCantidadDiferente) {
+            int maxEsperada = cantidadesValidas.stream().mapToInt(Integer::intValue).max().orElse(0);
+            if (paginas < 1 || (maxEsperada > 0 && paginas > maxEsperada)) {
+                throw new IllegalArgumentException(String.format(
+                        "El escaneado contiene %d página%s, pero el máximo de cartillas generadas para este rol es %d.",
+                        paginas, paginas == 1 ? "" : "s", maxEsperada));
+            }
+            return;
+        }
         if (!cantidadesValidas.contains(paginas)) {
             int esperada = cantidadesValidas.iterator().next();
             throw new IllegalArgumentException(String.format(

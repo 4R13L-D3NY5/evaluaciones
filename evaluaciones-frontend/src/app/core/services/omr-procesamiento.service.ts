@@ -227,20 +227,39 @@ export interface PatronCalificadoResponse {
 export class OmrProcesamientoService {
   private readonly _http = inject(HttpClient);
 
-  public procesar(rolExamenId: string, archivo: File, impresora = ''): Observable<OmrJobResponse> {
-    return this._enviarArchivo(rolExamenId, archivo, 'procesar', impresora);
+  public procesar(
+    rolExamenId: string,
+    archivo: File,
+    impresora = '',
+    permitirCantidadDiferente = false
+  ): Observable<OmrJobResponse> {
+    return this._enviarArchivo(rolExamenId, archivo, 'procesar', impresora, permitirCantidadDiferente);
   }
 
   public procesarLecturaConciliacion(rolExamenId: string, archivo: File, impresora = ''): Observable<OmrJobResponse> {
-    return this._enviarArchivo(rolExamenId, archivo, 'procesar-lectura', impresora);
+    return this._enviarArchivo(rolExamenId, archivo, 'procesar-lectura', impresora, false);
   }
 
-  private _enviarArchivo(rolExamenId: string, archivo: File, operacion: string, impresora = ''): Observable<OmrJobResponse> {
+  private _enviarArchivo(
+    rolExamenId: string,
+    archivo: File,
+    operacion: string,
+    impresora = '',
+    permitirCantidadDiferente = false
+  ): Observable<OmrJobResponse> {
     const datos = new FormData();
     datos.append('file', archivo, archivo.name);
+    const params = new URLSearchParams();
     const valorImpresora = impresora.trim();
-    const url = valorImpresora
-      ? `/api/omr/${rolExamenId}/${operacion}?impresora=${encodeURIComponent(valorImpresora)}`
+    if (valorImpresora) {
+      params.set('impresora', valorImpresora);
+    }
+    if (permitirCantidadDiferente) {
+      params.set('permitirCantidadDiferente', 'true');
+    }
+    const query = params.toString();
+    const url = query
+      ? `/api/omr/${rolExamenId}/${operacion}?${query}`
       : `/api/omr/${rolExamenId}/${operacion}`;
     return this._http.post<OmrJobResponse>(url, datos);
   }
