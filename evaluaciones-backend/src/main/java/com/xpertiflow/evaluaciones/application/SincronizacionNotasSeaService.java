@@ -47,6 +47,7 @@ public class SincronizacionNotasSeaService {
         validarPermisos(auth);
 
         List<EstudianteCalculado> estudiantesCalculados = consolidarNotasTeoricas(rol);
+        boolean esSegundaInstancia = rol.getTipoParcial() == com.xpertiflow.evaluaciones.domain.enums.TipoParcial.SEGUNDA_INSTANCIA;
 
         UUID syllabusUuid = parseUuid(rol.getSeaSyllabusCourseId());
         UUID groupUuid = parseUuid(rol.getSeaGroupId());
@@ -56,7 +57,7 @@ public class SincronizacionNotasSeaService {
                         .codigoEstudiante(e.codigoEstudiante())
                         .studentOldCode(e.studentOldCode())
                         .nombreCompleto(e.nombreCompleto())
-                        .score(e.score())
+                        .score((esSegundaInstancia && e.score() != null) ? Math.min(51, Math.max(0, e.score())) : e.score())
                         .completado(null) // aún no enviado en esta ejecución
                         .observacion(e.observacion())
                         .esReprogramado(e.esReprogramado())
@@ -111,13 +112,14 @@ public class SincronizacionNotasSeaService {
         }
 
         // 2. Validar UUIDs requeridos por el SEA
+        boolean esSegundaInstancia = rol.getTipoParcial() == com.xpertiflow.evaluaciones.domain.enums.TipoParcial.SEGUNDA_INSTANCIA;
         UUID syllabusUuid = parseUuid(rol.getSeaSyllabusCourseId());
         UUID groupUuid = parseUuid(rol.getSeaGroupId());
-        if (syllabusUuid == null || groupUuid == null) {
+        if (syllabusUuid == null || (!esSegundaInstancia && groupUuid == null)) {
             throw new IllegalStateException("El rol de examen no cuenta con identificadores válidos de SEA (syllabusCourseId o groupId faltante o inválido).");
         }
 
-        // 3. Consolidar la nómina de estudiantes y sus notas sobre 100 (omitiendo ausentes sin nota)
+        // 3. Consolidar la nómina de estudiantes y sus notas (omitiendo ausentes sin nota)
         List<EstudianteCalculado> estudiantesCalculados = consolidarNotasTeoricas(rol);
         if (estudiantesCalculados.isEmpty()) {
             throw new IllegalStateException("No se encontraron estudiantes para sincronizar en este grupo.");
@@ -129,9 +131,10 @@ public class SincronizacionNotasSeaService {
 
         for (EstudianteCalculado calc : estudiantesCalculados) {
             if (calc.studentOldCode() != null && calc.score() != null) {
+                int scoreAEnviar = esSegundaInstancia ? Math.min(51, Math.max(0, calc.score())) : calc.score();
                 studentsInput.add(StudentOldCodeScoreInputDto.builder()
                         .studentOldCode(calc.studentOldCode())
-                        .score(calc.score())
+                        .score(scoreAEnviar)
                         .build());
                 porOldCode.put(calc.studentOldCode(), calc);
             } else if (calc.studentOldCode() == null) {
@@ -145,33 +148,51 @@ public class SincronizacionNotasSeaService {
             throw new IllegalStateException("No hay estudiantes con calificaciones registradas para sincronizar en este grupo.");
         }
 
-        ResearchStudentEvaluationRegisterInputDto inputDto = ResearchStudentEvaluationRegisterInputDto.builder()
-                .syllabusCourseId(syllabusUuid)
-                .groupId(groupUuid)
-                .students(studentsInput)
-                .build();
-
-        log.info("Iniciando transmisión de notas teóricas al SEA para rolId={}, totalEstudiantes={}", rolExamenId, studentsInput.size());
+        log.info("Iniciando transmisión de notas {} al SEA para rolId={}, totalEstudiantes={}",
+                esSegundaInstancia ? "de 2da instancia (0..51)" : "teóricas (0..100)",
+                rolExamenId, studentsInput.size());
 
         // 5. Invocación al Gateway UNITEPC
-        List<ResearchStudentEvaluationRegisterResponseDto> respuestaSea;
+        Map<Long, Boolean> resultadoPorOldCode = new HashMap<>();
+        Map<Long, String> razonPorOldCode = new HashMap<>();
         try {
-            respuestaSea = unitepcGatewayClient.registerStudentEvaluations(inputDto);
+            if (esSegundaInstancia) {
+                ResearchSecondInstanceRegisterInputDto input2da = ResearchSecondInstanceRegisterInputDto.builder()
+                        .syllabusCourseId(syllabusUuid)
+                        .students(studentsInput)
+                        .build();
+                List<ResearchSecondInstanceRegisterResponseDto> resp2da = unitepcGatewayClient.registerSecondInstances(input2da);
+                if (resp2da != null) {
+                    for (ResearchSecondInstanceRegisterResponseDto r : resp2da) {
+                        if (r.getOldCode() != null) {
+                            resultadoPorOldCode.put(r.getOldCode(), Boolean.TRUE.equals(r.getCompleted()));
+                            if (r.getReason() != null && !r.getReason().isBlank()) {
+                                razonPorOldCode.put(r.getOldCode(), r.getReason());
+                            }
+                        }
+                    }
+                }
+            } else {
+                ResearchStudentEvaluationRegisterInputDto inputDto = ResearchStudentEvaluationRegisterInputDto.builder()
+                        .syllabusCourseId(syllabusUuid)
+                        .groupId(groupUuid)
+                        .students(studentsInput)
+                        .build();
+                List<ResearchStudentEvaluationRegisterResponseDto> respuestaSea = unitepcGatewayClient.registerStudentEvaluations(inputDto);
+                if (respuestaSea != null) {
+                    for (ResearchStudentEvaluationRegisterResponseDto r : respuestaSea) {
+                        if (r.getOldCode() != null) {
+                            resultadoPorOldCode.put(r.getOldCode(), Boolean.TRUE.equals(r.getCompleted()));
+                        }
+                    }
+                }
+            }
         } catch (Exception ex) {
             log.error("Fallo de comunicación al registrar notas en el SEA para rolId={}: {}", rolExamenId, ex.getMessage(), ex);
             throw new RuntimeException("Error al comunicarse con el servicio del SEA: " + ex.getMessage(), ex);
         }
 
-        if (respuestaSea == null) {
-            respuestaSea = List.of();
-        }
-
         // 6. Mapear resultados devueltos por el SEA
-        Map<Long, Boolean> resultadoPorOldCode = respuestaSea.stream()
-                .filter(r -> r.getOldCode() != null)
-                .collect(Collectors.toMap(ResearchStudentEvaluationRegisterResponseDto::getOldCode,
-                        r -> Boolean.TRUE.equals(r.getCompleted()),
-                        (existente, reemplazo) -> reemplazo));
 
         LocalDateTime ahora = LocalDateTime.now();
         int exitosos = 0;
@@ -200,16 +221,22 @@ public class SincronizacionNotasSeaService {
 
             String observacionFinal = calc.observacion();
             if (Boolean.FALSE.equals(completado)) {
-                observacionFinal = (observacionFinal != null ? observacionFinal + " - " : "") + "Rechazado por el SEA (completed: false)";
+                String razon = calc.studentOldCode() != null ? razonPorOldCode.get(calc.studentOldCode()) : null;
+                observacionFinal = (observacionFinal != null ? observacionFinal + " - " : "")
+                        + "Rechazado por el SEA (completed: false" + (razon != null ? ": " + razon : "") + ")";
             } else if (calc.score() == null) {
                 observacionFinal = "Pendiente de evaluación (Omitido de la sincronización)";
             }
+
+            Integer scoreMostrado = (esSegundaInstancia && calc.score() != null)
+                    ? Math.min(51, Math.max(0, calc.score()))
+                    : calc.score();
 
             detalleReporte.add(EstudianteSincronizadoDetalleDto.builder()
                     .codigoEstudiante(calc.codigoEstudiante())
                     .studentOldCode(calc.studentOldCode())
                     .nombreCompleto(calc.nombreCompleto())
-                    .score(calc.score())
+                    .score(scoreMostrado)
                     .completado(completado)
                     .observacion(observacionFinal)
                     .esReprogramado(calc.esReprogramado())
@@ -422,6 +449,10 @@ public class SincronizacionNotasSeaService {
             Long oldCode = parseStudentOldCode(codigo);
 
             Integer score = parseScore(n.getNotaSobre100());
+            if (rol.getTipoParcial() == com.xpertiflow.evaluaciones.domain.enums.TipoParcial.SEGUNDA_INSTANCIA
+                    && (score == null || score <= 0)) {
+                score = null;
+            }
             String nombre = n.getEstudianteNombreCompleto();
             if ((nombre == null || nombre.isBlank()) && nominaGatewayMap.containsKey(codigo)) {
                 nombre = nominaGatewayMap.get(codigo).getFullName();

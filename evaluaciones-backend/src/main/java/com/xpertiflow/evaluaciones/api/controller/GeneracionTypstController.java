@@ -70,6 +70,13 @@ public class GeneracionTypstController {
         return ResponseEntity.ok(generacionTypstService.consultarDocumentoExamen(rolExamenId));
     }
 
+    @GetMapping("/roles/{rolExamenId}/documentos")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','PERSONAL_EVALUACIONES','DOCENTE')")
+    @Operation(summary = "Listar todos los PDFs oficiales generados (tandas sumativas) de un rol")
+    public ResponseEntity<List<DocumentoExamenDto>> listarDocumentos(@PathVariable String rolExamenId) {
+        return ResponseEntity.ok(generacionTypstService.listarDocumentosExamen(rolExamenId));
+    }
+
     @GetMapping("/roles/{rolExamenId}/configuracion")
     @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','PERSONAL_EVALUACIONES','DOCENTE')")
     @Operation(summary = "Consultar variantes, patrones y asignaciones persistidas")

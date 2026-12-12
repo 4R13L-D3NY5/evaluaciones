@@ -18,6 +18,7 @@ import {
 import { BranchOffice, Campus, Career, Course, GroupStudentItem, estaEstudianteHabilitadoPorFinanzas, tieneAutorizacionFinancieraVigente } from '../../core/models/unitepc-gateway.models';
 import { VarianteCompilada } from '../../core/services/examen-macro-generator.service';
 import { GeneracionTypstService } from '../../core/services/generacion-typst.service';
+import { DocumentoExamen } from '../../core/models/generacion-typst.model';
 import {
   BancoPreguntasService,
   BancoPreguntasResponse,
@@ -1056,6 +1057,20 @@ interface CampusDisponible extends Campus {
             </div>
 
             <div class="space-y-4 text-xs">
+
+              @if (esSegundaInstanciaParametrizacion() && evaluacionSeleccionadaParaParametrizar()?.origenBancoSegundaInstancia === 'FINAL_HEREDADO') {
+                <div class="rounded-xl border-2 border-amber-300 bg-amber-50 p-3.5 flex items-start gap-3 text-amber-950 shadow-2xs">
+                  <i class="pi pi-info-circle text-amber-700 text-base mt-0.5 shrink-0"></i>
+                  <div class="space-y-0.5">
+                    <div class="text-xs font-black uppercase tracking-wide text-amber-900">
+                      Se usará el banco del Examen Final
+                    </div>
+                    <p class="text-[11px] leading-snug text-amber-900/90">
+                      El docente no cargó un banco nuevo para esta 2da Instancia. El sistema utilizará automáticamente el banco del <strong>Examen Final</strong>.
+                    </p>
+                  </div>
+                </div>
+              }
               
               @if (evaluacionSeleccionadaParaParametrizar()?.modalidad !== 'VIRTUAL') {
               <!-- 1. PARÁMETROS OFICIALES DE DIAGRAMACIÓN -->
@@ -1161,8 +1176,36 @@ interface CampusDisponible extends Campus {
                 <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2">
                   <div class="flex items-center gap-2 text-foreground font-black text-xs">
                     <i class="pi pi-users text-primary"></i>
-                    <span>Nómina de Estudiantes Inscritos ({{ estudiantesInscritos().length }} Alumnos)</span>
+                    <span>
+                      @if (esSegundaInstanciaParametrizacion()) {
+                        Estudiantes para 2da Instancia ({{ codigosSeleccionadosSegundaInstancia().size }} seleccionados de {{ estudiantesInscritos().length }})
+                      } @else {
+                        Nómina de Estudiantes Inscritos ({{ estudiantesInscritos().length }} Alumnos)
+                      }
+                    </span>
                   </div>
+                  @if (esSegundaInstanciaParametrizacion()) {
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <button type="button" (click)="soloHabilitadosSegundaInstancia.set(!soloHabilitadosSegundaInstancia())"
+                        class="px-2 py-1 rounded-lg border text-[10px] font-bold cursor-pointer transition-colors"
+                        [class]="soloHabilitadosSegundaInstancia()
+                          ? 'bg-purple-600 text-white border-purple-700'
+                          : 'bg-purple-50 hover:bg-purple-100 text-purple-800 border-purple-200'">
+                        {{ soloHabilitadosSegundaInstancia() ? 'Mostrando habilitados (' + estudiantesHabilitadosSegundaInstanciaCount() + ')' : 'Solo habilitados 2da (' + estudiantesHabilitadosSegundaInstanciaCount() + ')' }}
+                      </button>
+                      <button type="button" (click)="seleccionarTodosPendientesSegundaInstancia()" class="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-bold cursor-pointer">
+                        Seleccionar pendientes
+                      </button>
+                      <button type="button" (click)="limpiarSeleccionSegundaInstancia()" class="px-2 py-1 rounded-lg bg-muted hover:bg-muted/80 text-muted-foreground border border-border text-[10px] font-bold cursor-pointer">
+                        Limpiar
+                      </button>
+                      @if (esEntornoLocal && (esAdministradorSistema() || esResponsableEvaluaciones())) {
+                        <button type="button" (click)="simularPagoSegundaInstanciaLocal()" [disabled]="simulandoPagoSegundaInstancia()" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[10px] font-bold cursor-pointer disabled:opacity-50">
+                          {{ simulandoPagoSegundaInstancia() ? 'Simulando...' : '+ Simular habilitado 2da (Local)' }}
+                        </button>
+                      }
+                    </div>
+                  }
                   <label class="flex items-center gap-1.5 text-[10px] font-bold text-purple-900">
                     <span>Ratio por variante</span>
                     <input
@@ -1188,14 +1231,48 @@ interface CampusDisponible extends Campus {
                       No se encontraron estudiantes inscritos para este grupo. Verifique la asignatura, el grupo y el docente antes de preparar el examen.
                     </div>
                   } @else {
+                    @if (esSegundaInstanciaParametrizacion() && soloHabilitadosSegundaInstancia() && estudiantesVisiblesParametrizacion().length === 0) {
+                      <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-center font-bold text-amber-900">
+                        Ningún estudiante figura como habilitado para 2da Instancia en este grupo todavía.
+                      </div>
+                    }
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                      @for (est of estudiantesInscritos(); track est.codigo; let idx = $index) {
-                        <div class="flex items-center gap-2 p-1.5 bg-card rounded-lg border border-border/80 truncate">
-                          <span class="font-mono font-bold text-primary text-[10px] shrink-0">[{{ est.codigo }}]</span>
-                          <span class="font-bold text-foreground truncate uppercase">
-                            {{ est.nombres }} {{ est.apellido1 }} {{ est.apellido2 }}
-                          </span>
-                        </div>
+                      @for (est of estudiantesVisiblesParametrizacion(); track est.codigo; let idx = $index) {
+                        @if (esSegundaInstanciaParametrizacion()) {
+                          <label class="flex items-center gap-1.5 p-1.5 bg-card rounded-lg border border-border/80 truncate"
+                            [class.cursor-pointer]="est.secondInstance"
+                            [class.hover:border-indigo-300]="est.secondInstance"
+                            [class.opacity-75]="!est.secondInstance"
+                            [class.border-indigo-400]="est.secondInstance && codigosSeleccionadosSegundaInstancia().has(est.codigo)"
+                            [class.bg-indigo-50]="est.secondInstance && codigosSeleccionadosSegundaInstancia().has(est.codigo)">
+                            @if (est.secondInstance) {
+                              <input
+                                type="checkbox"
+                                [checked]="codigosSeleccionadosSegundaInstancia().has(est.codigo)"
+                                (change)="toggleEstudianteSegundaInstancia(est.codigo)"
+                                class="w-3.5 h-3.5 text-indigo-600 rounded border-border cursor-pointer shrink-0">
+                            }
+                            <span class="font-mono font-bold text-primary text-[10px] shrink-0">[{{ est.codigo }}]</span>
+                            <span class="font-bold text-foreground truncate uppercase flex-1">
+                              {{ est.nombres }} {{ est.apellido1 }} {{ est.apellido2 }}
+                            </span>
+                            @if (est.secondInstance) {
+                              <span class="rounded bg-purple-100 text-purple-800 px-1.5 py-0.5 text-[9px] font-black shrink-0">Habilitado 2da</span>
+                            } @else {
+                              <span class="rounded bg-amber-100 text-amber-800 px-1.5 py-0.5 text-[9px] font-bold shrink-0">No habilitado</span>
+                            }
+                            @if (codigosYaGeneradosSegundaInstancia().has(est.codigo)) {
+                              <span class="rounded bg-emerald-100 text-emerald-800 px-1.5 py-0.5 text-[9px] font-black shrink-0">Ya generado</span>
+                            }
+                          </label>
+                        } @else {
+                          <div class="flex items-center gap-2 p-1.5 bg-card rounded-lg border border-border/80 truncate">
+                            <span class="font-mono font-bold text-primary text-[10px] shrink-0">[{{ est.codigo }}]</span>
+                            <span class="font-bold text-foreground truncate uppercase">
+                              {{ est.nombres }} {{ est.apellido1 }} {{ est.apellido2 }}
+                            </span>
+                          </div>
+                        }
                       }
                     </div>
                   }
@@ -1240,6 +1317,59 @@ interface CampusDisponible extends Campus {
               </button>
             </div>
 
+          </div>
+        </div>
+      }
+
+      <!-- MODAL DE TANDAS DE PDF GENERADAS (2da Instancia sumativa) -->
+      @if (dialogDocumentosTandas()) {
+        <div class="fixed inset-0 bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div class="bg-card border border-border rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-4">
+            <div class="flex items-start justify-between gap-3 border-b border-border pb-3">
+              <div>
+                <h3 class="text-sm font-black text-foreground">Documentos PDF generados por tanda</h3>
+                <p class="text-xs text-muted-foreground">
+                  {{ itemDocumentosTandas()?.codigo }} · {{ itemDocumentosTandas()?.materia }} ({{ itemDocumentosTandas()?.grupo }})
+                </p>
+              </div>
+              <button (click)="dialogDocumentosTandas.set(false)" class="text-muted-foreground hover:text-foreground cursor-pointer">
+                <i class="pi pi-times"></i>
+              </button>
+            </div>
+            <div class="space-y-2 max-h-72 overflow-y-auto">
+              @for (doc of documentosTandas(); track doc.archivoPdfPath; let idx = $index) {
+                <div class="flex items-start justify-between gap-3 p-3 rounded-xl border border-border bg-muted/20">
+                  <div class="min-w-0 space-y-1">
+                    <div class="text-xs font-black text-foreground">
+                      Tanda #{{ idx + 1 }} · Variantes {{ doc.variante }}
+                      @if (doc.estudiantes?.length) {
+                        <span class="ml-1 text-[10px] font-bold text-purple-700">({{ doc.estudiantes?.length }} est.)</span>
+                      }
+                    </div>
+                    @if (doc.estudiantes?.length) {
+                      <div class="flex flex-wrap gap-1">
+                        @for (est of doc.estudiantes; track est) {
+                          <span class="px-1.5 py-0.5 rounded bg-card border border-border text-[10px] font-medium text-foreground">{{ est }}</span>
+                        }
+                      </div>
+                    }
+                    <div class="text-[10px] font-mono text-muted-foreground truncate">{{ doc.nombreArchivo }}</div>
+                  </div>
+                  <button
+                    type="button"
+                    (click)="descargarPdfTanda(doc)"
+                    class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer">
+                    <i class="pi pi-file-pdf text-xs"></i>
+                    <span>Abrir PDF</span>
+                  </button>
+                </div>
+              }
+            </div>
+            <div class="flex justify-end pt-2 border-t border-border">
+              <button (click)="dialogDocumentosTandas.set(false)" class="px-4 py-2 rounded-xl border border-border text-xs font-bold text-muted-foreground cursor-pointer">
+                Cerrar
+              </button>
+            </div>
           </div>
         </div>
       }
@@ -2403,14 +2533,25 @@ interface CampusDisponible extends Campus {
                           <span>{{ sincronizandoNomina() ? 'Sincronizando...' : 'Sincronizar nómina (Toma de grupos)' }}</span>
                         </button>
                         @if (esEntornoLocal && (esResponsableEvaluaciones() || esAdministradorSistema())) {
-                          <button
-                            (click)="simularRezagadoParaPruebas()"
-                            [disabled]="sincronizandoNomina() || generandoCartillas() || generandoListaCartillas() || simulandoRezagado()"
-                            class="px-2.5 py-1.5 rounded-xl border border-dashed border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-900 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shadow-xs"
-                            title="Herramienta de prueba local: simula la incorporación de un estudiante rezagado para generar su examen">
-                            <i class="pi" [class.pi-spin]="simulandoRezagado()" [class.pi-spinner]="simulandoRezagado()" [class.pi-user-plus]="!simulandoRezagado()"></i>
-                            <span>{{ simulandoRezagado() ? 'Simulando...' : '+ Simular rezagado (Pruebas)' }}</span>
-                          </button>
+                          @if (resolverClaveParcial(evaluacionCartillas.tipo) === '2DA_INSTANCIA') {
+                            <button
+                              (click)="simularHabilitadoSegundaInstanciaEnMarcas()"
+                              [disabled]="sincronizandoNomina() || generandoCartillas() || generandoListaCartillas() || simulandoRezagado()"
+                              class="px-2.5 py-1.5 rounded-xl border border-dashed border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-900 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shadow-xs"
+                              title="Simular en local que un estudiante real del grupo se habilitó para 2da Instancia e incorporarlo">
+                              <i class="pi" [class.pi-spin]="simulandoRezagado()" [class.pi-spinner]="simulandoRezagado()" [class.pi-user-plus]="!simulandoRezagado()"></i>
+                              <span>{{ simulandoRezagado() ? 'Simulando...' : '+ Simular habilitado 2da (Local)' }}</span>
+                            </button>
+                          } @else {
+                            <button
+                              (click)="simularRezagadoParaPruebas()"
+                              [disabled]="sincronizandoNomina() || generandoCartillas() || generandoListaCartillas() || simulandoRezagado()"
+                              class="px-2.5 py-1.5 rounded-xl border border-dashed border-amber-400 bg-amber-50 hover:bg-amber-100 text-amber-900 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shadow-xs"
+                              title="Herramienta de prueba local: simula la incorporación de un estudiante rezagado para generar su examen">
+                              <i class="pi" [class.pi-spin]="simulandoRezagado()" [class.pi-spinner]="simulandoRezagado()" [class.pi-user-plus]="!simulandoRezagado()"></i>
+                              <span>{{ simulandoRezagado() ? 'Simulando...' : '+ Simular rezagado (Pruebas)' }}</span>
+                            </button>
+                          }
                         }
                         <span class="px-2.5 py-1 rounded-full bg-background border border-border text-[10px] font-black text-muted-foreground">{{ preparacion.totalCartillas }} registros</span>
                       </div>
@@ -2447,13 +2588,23 @@ interface CampusDisponible extends Campus {
                         <div class="text-center">
                           @if (estudiante.esIndividual) {
                             @if (estudiante.cuadernilloPdfPath) {
-                              <button
-                                (click)="descargarExamenEstudiante(estudiante)"
-                                class="px-2.5 py-1 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors shadow-xs"
-                                title="Descargar examen asignado a este estudiante">
-                                <i class="pi pi-file-pdf"></i>
-                                <span>Examen</span>
-                              </button>
+                              <div class="inline-flex items-center gap-1">
+                                <button
+                                  (click)="descargarExamenEstudiante(estudiante)"
+                                  class="px-2 py-1 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors shadow-xs"
+                                  title="Descargar examen asignado a este estudiante">
+                                  <i class="pi pi-file-pdf"></i>
+                                  <span>Examen</span>
+                                </button>
+                                <button
+                                  (click)="imprimirCartillaEstudiante(estudiante)"
+                                  [disabled]="generandoCartillas()"
+                                  class="px-2 py-1 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors shadow-xs disabled:opacity-50"
+                                  title="Descargar marca OMR solo de este estudiante">
+                                  <i class="pi pi-id-card"></i>
+                                  <span>Marca</span>
+                                </button>
+                              </div>
                             } @else {
                               <button
                                 (click)="abrirModalGenerarExamen(estudiante)"
@@ -5644,8 +5795,101 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
   public evaluaciones = signal<EvaluacionItemUI[]>([]);
 
   // Calcula las variantes a partir de la nómina y el ratio institucional.
+  public codigosSeleccionadosSegundaInstancia = signal<Set<string>>(new Set());
+  public codigosYaGeneradosSegundaInstancia = signal<Set<string>>(new Set());
+  public esSegundaInstanciaParametrizacion = computed(() =>
+    this.resolverClaveParcial(this.evaluacionSeleccionadaParaParametrizar()?.tipo || '') === '2DA_INSTANCIA'
+  );
+
+  public toggleEstudianteSegundaInstancia(codigo: string): void {
+    const limpio = String(codigo || '').trim();
+    if (!limpio) return;
+    this.codigosSeleccionadosSegundaInstancia.update(actual => {
+      const siguiente = new Set(actual);
+      if (siguiente.has(limpio)) siguiente.delete(limpio);
+      else siguiente.add(limpio);
+      return siguiente;
+    });
+  }
+
+  public simulandoPagoSegundaInstancia = signal(false);
+  public soloHabilitadosSegundaInstancia = signal(false);
+
+  public estudiantesHabilitadosSegundaInstanciaCount = computed(() =>
+    this.estudiantesInscritos().filter(e => e.secondInstance === true).length
+  );
+
+  public estudiantesVisiblesParametrizacion = computed(() => {
+    const lista = this.estudiantesInscritos();
+    if (this.esSegundaInstanciaParametrizacion() && this.soloHabilitadosSegundaInstancia()) {
+      return lista.filter(e => e.secondInstance === true);
+    }
+    return lista;
+  });
+
+  public seleccionarTodosPendientesSegundaInstancia(): void {
+    const yaGenerados = this.codigosYaGeneradosSegundaInstancia();
+    const habilitadosPendientes = this.estudiantesVisiblesParametrizacion()
+      .filter(e => {
+        const c = String(e.codigo || '').trim();
+        return c && e.secondInstance === true && !yaGenerados.has(c);
+      })
+      .map(e => String(e.codigo || '').trim());
+    this.codigosSeleccionadosSegundaInstancia.set(new Set(habilitadosPendientes));
+  }
+
+  public simularPagoSegundaInstanciaLocal(): void {
+    const item = this.evaluacionSeleccionadaParaParametrizar();
+    const groupId = this.grupoSEAActualParaGenerar || item?.seaGroupId;
+    if (!groupId || this.simulandoPagoSegundaInstancia()) return;
+
+    const yaGenerados = this.codigosYaGeneradosSegundaInstancia();
+    const candidato = this.estudiantesInscritos().find(e => {
+      const c = String(e.codigo || '').trim();
+      return c && !yaGenerados.has(c) && !e.secondInstance;
+    }) || this.estudiantesInscritos().find(e => {
+      const c = String(e.codigo || '').trim();
+      return c && !e.secondInstance;
+    });
+    if (!candidato) {
+      this._mostrarToast('Todos los estudiantes del grupo ya figuran como habilitados para 2da Instancia.', 'info');
+      return;
+    }
+
+    const codigo = String(candidato.codigo || '').trim();
+    this.simulandoPagoSegundaInstancia.set(true);
+    this._gateway.simularHabilitacionSegundaInstancia(groupId, codigo).subscribe({
+      next: () => {
+        this.simulandoPagoSegundaInstancia.set(false);
+        this.estudiantesInscritos.update(lista => lista.map(e =>
+          String(e.codigo || '').trim() === codigo ? { ...e, secondInstance: true } : e
+        ));
+        this.codigosSeleccionadosSegundaInstancia.update(prev => {
+          const next = new Set(prev);
+          next.add(codigo);
+          return next;
+        });
+        this._mostrarToast(
+          `Pago 2da Instancia simulado para [${codigo}] ${candidato.nombres}. Seleccionado para generar su variante.`,
+          'success'
+        );
+      },
+      error: err => {
+        this.simulandoPagoSegundaInstancia.set(false);
+        const msg = err?.error?.message || err?.message || 'No se pudo simular la habilitación de 2da Instancia.';
+        this._mostrarToast(msg, 'error');
+      }
+    });
+  }
+
+  public limpiarSeleccionSegundaInstancia(): void {
+    this.codigosSeleccionadosSegundaInstancia.set(new Set());
+  }
+
   public variantesCalculadas = computed(() => {
-    const totalEst = this.estudiantesInscritos().length;
+    const totalEst = this.esSegundaInstanciaParametrizacion()
+      ? this.codigosSeleccionadosSegundaInstancia().size
+      : this.estudiantesInscritos().length;
     const ratio = this.ratioEstudiantesPorVariante() || 5;
     if (totalEst <= 0) return 1;
     let num = Math.max(1, Math.floor(totalEst / ratio + 0.5));
@@ -6449,6 +6693,35 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
     });
   }
 
+  public imprimirCartillaEstudiante(estudiante: CartillaOmr): void {
+    const item = this.evaluacionSeleccionadaCartillas();
+    if (!item || item.modalidad !== 'PRESENCIAL_CARTILLA' || this.generandoCartillas()) return;
+    this.generandoCartillas.set(true);
+    const ventana = window.open('', '_blank');
+    this._cartillasOmr.imprimir(item.id, estudiante.codigoEstudiante).subscribe({
+      next: blob => {
+        const url = URL.createObjectURL(blob);
+        if (ventana) {
+          ventana.location.href = url;
+        } else {
+          window.open(url, '_blank');
+        }
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        this.generandoCartillas.set(false);
+        this._mostrarToast(`Marca OMR de [${estudiante.codigoEstudiante}] generada.`);
+      },
+      error: err => {
+        ventana?.close();
+        this.generandoCartillas.set(false);
+        this._mostrarToast(
+          err?.error?.message || err?.error?.error || err?.message ||
+          'No se pudo preparar la marca OMR individual.',
+          'error'
+        );
+      }
+    });
+  }
+
   public imprimirListaEstudiantes(): void {
     const item = this.evaluacionSeleccionadaCartillas();
     if (!item || this.generandoListaCartillas()) return;
@@ -6630,6 +6903,53 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
       error: err => {
         this.generandoExamenIndividual.set(false);
         const msg = err?.error?.message || err?.message || 'Error al compilar el examen individual con Typst.';
+        this._mostrarToast(msg, 'error');
+      }
+    });
+  }
+
+  public simularHabilitadoSegundaInstanciaEnMarcas(): void {
+    const item = this.evaluacionSeleccionadaCartillas();
+    if (!item || this.simulandoRezagado()) return;
+
+    this.simulandoRezagado.set(true);
+    this._resolverGrupoSEA(item).pipe(
+      switchMap(groupId => {
+        if (!groupId) {
+          return throwError(() => new Error('No se encontró el grupo oficial en SEA.'));
+        }
+        return this._studentService.getEstudiantesPorMateriaYGrupo(item.codigo, item.grupo, groupId).pipe(
+          switchMap(estudiantes => {
+            const yaEnMarcas = new Set((this.loteCartillasActual()?.estudiantes || []).map(e => String(e.codigoEstudiante || '').trim()));
+            const candidato = estudiantes.find(e => {
+              const c = String(e.codigo || '').trim();
+              return c && !yaEnMarcas.has(c) && !e.secondInstance;
+            });
+            if (!candidato) {
+              return throwError(() => new Error('No quedan estudiantes sin habilitar por incorporar en este grupo.'));
+            }
+            const codigo = String(candidato.codigo || '').trim();
+            return this._gateway.simularHabilitacionSegundaInstancia(groupId, codigo).pipe(
+              switchMap(() => this._cartillasOmr.sincronizarNomina(item.id)),
+              map(syncResp => ({ syncResp, candidato, codigo }))
+            );
+          })
+        );
+      })
+    ).subscribe({
+      next: ({ syncResp, candidato, codigo }) => {
+        this.simulandoRezagado.set(false);
+        if (syncResp?.preparacion) {
+          this.loteCartillasActual.set(syncResp.preparacion);
+        }
+        this._mostrarToast(
+          `[${codigo}] ${candidato.nombres} habilitado para 2da Instancia e incorporado. Tocá "Generar" para crear su variante.`,
+          'success'
+        );
+      },
+      error: err => {
+        this.simulandoRezagado.set(false);
+        const msg = err?.error?.message || err?.message || 'Error al simular habilitación de 2da Instancia.';
         this._mostrarToast(msg, 'error');
       }
     });
@@ -6941,6 +7261,13 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
     }
     if (pasoIdx < currentIdx) return `Completado: ${st.label}`;
     if (pasoIdx === currentIdx) {
+      if (this.resolverClaveParcial(item.tipo) === '2DA_INSTANCIA'
+          && st.key === 'Generado'
+          && (item.etapa === 'Generado' || item.etapa === 'Impreso')
+          && item.modalidad !== 'VIRTUAL'
+          && item.modalidad !== 'PRESENCIAL_SIN_CARTILLA') {
+        return 'Clic para sumar estudiantes o generar nuevas variantes';
+      }
       if (item.modalidad === 'VIRTUAL' && st.key === 'Generado') {
         return 'Gestionar sala virtual y monitorear examen';
       }
@@ -6960,6 +7287,13 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
         return 'Confirma primero la impresión de las marcas OMR y de la lista de estudiantes';
       }
       if (st.key === 'Validado') return 'Clic para Validar y Encriptar Examen de Docente';
+      if (this.resolverClaveParcial(item.tipo) === '2DA_INSTANCIA'
+          && st.key === 'Generado'
+          && (item.etapa === 'Generado' || item.etapa === 'Impreso')
+          && item.modalidad !== 'VIRTUAL'
+          && item.modalidad !== 'PRESENCIAL_SIN_CARTILLA') {
+        return 'Clic para sumar estudiantes o generar nuevas variantes';
+      }
       if (item.modalidad === 'VIRTUAL' && st.key === 'Generado') {
         return (item.variantesGeneradas && item.variantesGeneradas > 0)
           ? 'Gestionar sala virtual y proyectar tokens'
@@ -7064,7 +7398,12 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
       return;
     }
 
-    if (pasoKey === 'Generado' && (item.etapa === 'Validado' || item.etapa === 'Programado')) {
+    const esSegundaInstancia = this.resolverClaveParcial(item.tipo) === '2DA_INSTANCIA';
+    if (pasoKey === 'Generado' && (
+      item.etapa === 'Validado'
+      || item.etapa === 'Programado'
+      || (esSegundaInstancia && (item.etapa === 'Generado' || item.etapa === 'Impreso'))
+    )) {
       this.abrirModalParametrizacion(item);
       return;
     }
@@ -9392,6 +9731,23 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
 
   public abrirModalParametrizacion(item: EvaluacionItemUI): void {
     this.evaluacionSeleccionadaParaParametrizar.set(item);
+    this.codigosSeleccionadosSegundaInstancia.set(new Set());
+    this.codigosYaGeneradosSegundaInstancia.set(new Set());
+    this.soloHabilitadosSegundaInstancia.set(false);
+    if (this.resolverClaveParcial(item.tipo) === '2DA_INSTANCIA' && item.etapa !== 'Validado') {
+      this._cartillasOmr.obtenerPreparacion(item.id).pipe(catchError(() => of(null))).subscribe(prep => {
+        const generados = new Set<string>(
+          (prep?.estudiantes || [])
+            .filter(c => Boolean(c.cuadernilloPdfPath) || (c.letraVariante && c.letraVariante !== 'SIN_VARIANTE'))
+            .map(c => String(c.codigoEstudiante || '').trim())
+            .filter(Boolean)
+        );
+        this.codigosYaGeneradosSegundaInstancia.set(generados);
+        if (this.estudiantesInscritos().length > 0) {
+          this.seleccionarTodosPendientesSegundaInstancia();
+        }
+      });
+    }
     this.bancoSeleccionado.set(null);
     this.errorGeneracionTypst.set(null);
     this.resultadoGeneracionTypst.set(null);
@@ -9419,6 +9775,9 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
         this.estudiantesInscritos.set(estudiantes);
         this.cargandoEstudiantesInscritos.set(false);
         this.errorEstudiantesInscritos.set(estudiantes.length ? null : 'No se encontraron estudiantes inscritos para este grupo');
+        if (this.resolverClaveParcial(item.tipo) === '2DA_INSTANCIA') {
+          this.seleccionarTodosPendientesSegundaInstancia();
+        }
       },
       error: err => {
         this.estudiantesInscritos.set([]);
@@ -9547,6 +9906,11 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
       return;
     }
 
+    if (this.esSegundaInstanciaParametrizacion() && this.codigosSeleccionadosSegundaInstancia().size === 0) {
+      this._mostrarToast('Seleccioná al menos un estudiante para generar la 2da Instancia.', 'error');
+      return;
+    }
+
     const jobId = crypto.randomUUID();
     const request: GeneracionTypstRequest = {
       jobId,
@@ -9555,7 +9919,10 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
       seaGroupId: this.grupoSEAActualParaGenerar || item.seaGroupId,
       variantes,
       ratioEstudiantesPorVariante: this.ratioEstudiantesPorVariante(),
-      soloVirtual: esVirtual
+      soloVirtual: esVirtual,
+      ...(this.esSegundaInstanciaParametrizacion()
+        ? { codigosEstudiantes: Array.from(this.codigosSeleccionadosSegundaInstancia()) }
+        : {})
     };
 
     this.generandoTypst.set(true);
@@ -10057,6 +10424,10 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
     });
   }
 
+  public dialogDocumentosTandas = signal<boolean>(false);
+  public documentosTandas = signal<DocumentoExamen[]>([]);
+  public itemDocumentosTandas = signal<EvaluacionItemUI | null>(null);
+
   public abrirPdfExamen(item: EvaluacionItemUI): void {
     if (!this.puedeMostrarDocumento(item)) {
       this._mostrarToast('El examen PDF estará disponible después de la generación.', 'error');
@@ -10068,21 +10439,29 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
       return;
     }
 
-    const ventana = window.open('', '_blank');
-    this._generacionTypst.consultarDocumentoExamen(item.id).subscribe({
-      next: documento => {
-        if (ventana) {
-          ventana.location.href = this._urlArchivo(documento.archivoPdfPath);
-        } else {
-          window.open(this._urlArchivo(documento.archivoPdfPath), '_blank');
+    this._generacionTypst.listarDocumentosExamen(item.id).subscribe({
+      next: documentos => {
+        if (!documentos || documentos.length === 0) {
+          this._mostrarToast('No se encontró el examen PDF generado.', 'error');
+          return;
         }
+        if (documentos.length === 1) {
+          window.open(this._urlArchivo(documentos[0].archivoPdfPath), '_blank');
+          return;
+        }
+        this.itemDocumentosTandas.set(item);
+        this.documentosTandas.set(documentos);
+        this.dialogDocumentosTandas.set(true);
       },
       error: err => {
-        ventana?.close();
         const mensaje = err?.error?.message || 'No se encontró el examen PDF generado.';
         this._mostrarToast(mensaje, 'error');
       }
     });
+  }
+
+  public descargarPdfTanda(doc: DocumentoExamen): void {
+    window.open(this._urlArchivo(doc.archivoPdfPath), '_blank');
   }
 
   public abrirPdfTypstOficial(): void {

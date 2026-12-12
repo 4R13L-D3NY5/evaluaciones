@@ -103,6 +103,15 @@ export class GeneracionTypstService {
     );
   }
 
+  public listarDocumentosExamen(rolExamenId: string): Observable<DocumentoExamen[]> {
+    return this._http.get<DocumentoExamen[]>(`${this._baseUrl}/roles/${rolExamenId}/documentos`).pipe(
+      catchError(err => {
+        console.error(`[GeneracionTypstService] Error al listar los PDFs del rol ${rolExamenId}:`, err);
+        return throwError(() => err);
+      })
+    );
+  }
+
   public consultarConfiguracion(rolExamenId: string): Observable<ConfiguracionGeneracion> {
     return this._http.get<ConfiguracionGeneracion>(`${this._baseUrl}/roles/${rolExamenId}/configuracion`).pipe(
       catchError(err => {

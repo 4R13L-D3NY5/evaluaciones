@@ -68,8 +68,13 @@ export class CartillasOmrService {
     );
   }
 
-  public imprimir(rolExamenId: string): Observable<Blob> {
+  public imprimir(rolExamenId: string, codigoEstudiante?: string): Observable<Blob> {
+    const params: Record<string, string> = {};
+    if (codigoEstudiante && codigoEstudiante.trim()) {
+      params['codigoEstudiante'] = codigoEstudiante.trim();
+    }
     return this._http.post(`/api/roles-examen/${rolExamenId}/cartillas/imprimir`, {}, {
+      params,
       responseType: 'blob'
     });
   }

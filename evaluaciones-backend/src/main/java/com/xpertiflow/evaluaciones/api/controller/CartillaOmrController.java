@@ -53,10 +53,13 @@ public class CartillaOmrController {
     @PostMapping(value = "/imprimir", produces = MediaType.APPLICATION_PDF_VALUE)
     @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','PERSONAL_EVALUACIONES')")
     @Operation(summary = "Generar temporalmente las marcas OMR y devolverlas al navegador")
-    public ResponseEntity<byte[]> imprimir(@PathVariable String rolExamenId) {
-        byte[] pdf = cartillaOmrService.generarPdfTemporal(rolExamenId);
+    public ResponseEntity<byte[]> imprimir(
+            @PathVariable String rolExamenId,
+            @RequestParam(required = false) String codigoEstudiante) {
+        byte[] pdf = cartillaOmrService.generarPdfTemporal(rolExamenId, codigoEstudiante);
+        String sufijo = (codigoEstudiante != null && !codigoEstudiante.isBlank()) ? "-" + codigoEstudiante.trim() : "";
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=marcas-omr-" + rolExamenId + ".pdf")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=marcas-omr-" + rolExamenId + sufijo + ".pdf")
                 .contentType(MediaType.APPLICATION_PDF)
                 .body(pdf);
     }

@@ -10,12 +10,16 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 @RestController
 @RequestMapping("/api/catalogo-academico")
@@ -26,6 +30,14 @@ public class CatalogoAcademicoController {
     private final UnitepcGatewayClient unitepcGatewayClient;
     private final AccesoAcademicoService accesoAcademicoService;
     private final CampusCarrerasService campusCarrerasService;
+
+    @Value("${app.unitepc.gateway-base-url:}")
+    private String gatewayBaseUrl;
+
+    @Value("${app.unitepc.mock-evaluations-enabled:false}")
+    private boolean mockEvaluationsEnabled;
+
+    private final Map<String, Set<String>> segundaInstanciaSimuladaPorGrupo = new ConcurrentHashMap<>();
 
     @GetMapping("/sedes")
     @Operation(summary = "Listar sedes UNITEPC")
@@ -92,6 +104,27 @@ public class CatalogoAcademicoController {
     @Operation(summary = "Listar estudiantes por grupo")
     public ResponseEntity<List<StudentItemDto>> estudiantes(@RequestParam String groupId) {
         return ResponseEntity.ok(unitepcGatewayClient.getStudentsByGroup(groupId));
+    }
+
+    @PostMapping("/simular-habilitacion-segunda-instancia")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES')")
+    @Operation(summary = "Simular habilitación de pago de 2da instancia en entorno local/dev")
+    public ResponseEntity<Map<String, Object>> simularHabilitacionSegundaInstancia(
+            @RequestParam String groupId,
+            @RequestParam String studentCode) {
+        boolean esEntornoLocalODev = mockEvaluationsEnabled
+                || (gatewayBaseUrl != null && (gatewayBaseUrl.contains("gw-dev")
+                || gatewayBaseUrl.contains("localhost")
+                || gatewayBaseUrl.contains("127.0.0.1")));
+        if (!esEntornoLocalODev) {
+            throw new IllegalStateException("La simulación de 2da instancia solo está permitida en entorno local/dev.");
+        }
+        unitepcGatewayClient.marcarSegundaInstanciaSimulada(groupId, studentCode);
+        return ResponseEntity.ok(Map.of(
+                "groupId", groupId,
+                "studentCode", studentCode.trim(),
+                "secondInstance", true
+        ));
     }
 
     @GetMapping("/campus")

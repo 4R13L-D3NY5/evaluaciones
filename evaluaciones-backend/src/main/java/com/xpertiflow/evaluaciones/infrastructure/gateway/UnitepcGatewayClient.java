@@ -36,6 +36,31 @@ public class UnitepcGatewayClient {
 
     private String accessToken;
     private Instant tokenExpiration;
+    private final java.util.Map<String, java.util.Set<String>> segundaInstanciaSimuladaPorGrupo = new java.util.concurrent.ConcurrentHashMap<>();
+
+    public void marcarSegundaInstanciaSimulada(String groupId, String studentCode) {
+        if (groupId == null || groupId.isBlank() || studentCode == null || studentCode.isBlank()) {
+            return;
+        }
+        segundaInstanciaSimuladaPorGrupo
+                .computeIfAbsent(groupId.trim().toLowerCase(), k -> java.util.concurrent.ConcurrentHashMap.newKeySet())
+                .add(studentCode.trim());
+    }
+
+    private List<StudentItemDto> aplicarSimulacionSegundaInstancia(String groupId, List<StudentItemDto> estudiantes) {
+        if (estudiantes == null || groupId == null) {
+            return estudiantes;
+        }
+        java.util.Set<String> simulados = segundaInstanciaSimuladaPorGrupo.get(groupId.trim().toLowerCase());
+        if (simulados != null && !simulados.isEmpty()) {
+            for (StudentItemDto est : estudiantes) {
+                if (est.getStudentCode() != null && simulados.contains(est.getStudentCode().trim())) {
+                    est.setSecondInstance(true);
+                }
+            }
+        }
+        return estudiantes;
+    }
 
     public UnitepcGatewayClient(@Value("${app.unitepc.gateway-base-url}") String baseUrl) {
         this.restClient = RestClient.builder()
@@ -162,7 +187,7 @@ public class UnitepcGatewayClient {
     public List<StudentItemDto> getStudentsByGroup(String groupId) {
         if (mockEvaluationsEnabled) {
             RestClient localClient = RestClient.builder().baseUrl("http://127.0.0.1:" + serverPort).build();
-            return localClient.get()
+            return aplicarSimulacionSegundaInstancia(groupId, localClient.get()
                     .uri(uriBuilder -> uriBuilder
                             .path("/api/mock-gateway/api/v1/student/externals/research/students/byGroup")
                             .queryParam("groupId", groupId)
@@ -172,10 +197,10 @@ public class UnitepcGatewayClient {
                         h.set("clientId", systemClientId);
                     })
                     .retrieve()
-                    .body(new ParameterizedTypeReference<>() {});
+                    .body(new ParameterizedTypeReference<>() {}));
         }
 
-        return restClient.get()
+        return aplicarSimulacionSegundaInstancia(groupId, restClient.get()
                 .uri(uriBuilder -> uriBuilder
                         .path("/api/v1/student/externals/research/students/byGroup")
                         .queryParam("groupId", groupId)
@@ -185,7 +210,7 @@ public class UnitepcGatewayClient {
                     h.set("clientId", systemClientId);
                 })
                 .retrieve()
-                .body(new ParameterizedTypeReference<>() {});
+                .body(new ParameterizedTypeReference<>() {}));
     }
 
     public List<CampusDto> getCampuses(String branchOfficeId) {
@@ -257,6 +282,40 @@ public class UnitepcGatewayClient {
                     .body(new ParameterizedTypeReference<List<ResearchStudentEvaluationRegisterResponseDto>>() {});
         } catch (Exception ex) {
             log.error("Error al registrar calificaciones en el Gateway SEA: {}", ex.getMessage(), ex);
+            throw new RuntimeException("Error en la comunicación con el Gateway SEA: " + ex.getMessage(), ex);
+        }
+    }
+
+    public List<ResearchSecondInstanceRegisterResponseDto> registerSecondInstances(ResearchSecondInstanceRegisterInputDto input) {
+        log.info("Enviando calificaciones de 2da instancia al Gateway SEA (modo mock={}): syllabusCourseId={}, totalEstudiantes={}",
+                mockEvaluationsEnabled, input.getSyllabusCourseId(), input.getStudents() != null ? input.getStudents().size() : 0);
+        try {
+            if (mockEvaluationsEnabled) {
+                RestClient localClient = RestClient.builder().baseUrl("http://127.0.0.1:" + serverPort).build();
+                return localClient.post()
+                        .uri("/api/mock-gateway/api/v1/student/externals/research/student-second-instances")
+                        .headers(h -> {
+                            h.setBearerAuth(getToken());
+                            h.set("clientId", systemClientId);
+                        })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(input)
+                        .retrieve()
+                        .body(new ParameterizedTypeReference<List<ResearchSecondInstanceRegisterResponseDto>>() {});
+            }
+
+            return restClient.post()
+                    .uri("/api/v1/student/externals/research/student-second-instances")
+                    .headers(h -> {
+                        h.setBearerAuth(getToken());
+                        h.set("clientId", systemClientId);
+                    })
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(input)
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<List<ResearchSecondInstanceRegisterResponseDto>>() {});
+        } catch (Exception ex) {
+            log.error("Error al registrar calificaciones de 2da instancia en el Gateway SEA: {}", ex.getMessage(), ex);
             throw new RuntimeException("Error en la comunicación con el Gateway SEA: " + ex.getMessage(), ex);
         }
     }

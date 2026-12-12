@@ -38,6 +38,7 @@ export interface GeneracionTypstRequest {
   ratioEstudiantesPorVariante?: number;
   soloVirtual?: boolean;
   outputBasePath?: string;
+  codigosEstudiantes?: string[];
 }
 
 export interface GeneracionTypstResultado {
@@ -78,6 +79,7 @@ export interface DocumentoExamen {
   variante: string;
   archivoPdfPath: string;
   nombreArchivo: string;
+  estudiantes?: string[];
 }
 
 export interface GeneracionHistorialItem {

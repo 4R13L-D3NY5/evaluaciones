@@ -144,11 +144,46 @@ public class GeneracionTypstService {
         // Normalizar slash para compatibilidad cross-platform en mensajes JSON
         outputBase = outputBase.replace("/", java.io.File.separator);
 
+        List<Map<String, String>> estudiantes = obtenerEstudiantesOficiales(rol, request.getSeaGroupId());
+        List<String> variantesSolicitadas = request.getVariantes();
+        boolean modoSumativo = false;
+
+        if (request.getCodigosEstudiantes() != null && !request.getCodigosEstudiantes().isEmpty()) {
+            Set<String> seleccionados = request.getCodigosEstudiantes().stream()
+                    .filter(Objects::nonNull)
+                    .map(String::trim)
+                    .filter(s -> !s.isBlank())
+                    .collect(Collectors.toSet());
+            estudiantes = estudiantes.stream()
+                    .filter(e -> seleccionados.contains(
+                            String.valueOf(e.getOrDefault("codigo_estudiante", e.getOrDefault("codigo", ""))).trim()))
+                    .toList();
+            if (estudiantes.isEmpty()) {
+                throw new IllegalStateException("Ninguno de los estudiantes seleccionados pertenece a la nómina oficial del grupo.");
+            }
+            if (rol.getTipoParcial() == TipoParcial.SEGUNDA_INSTANCIA
+                    && rol.getEstadoFlujo() != com.xpertiflow.evaluaciones.domain.enums.EstadoFlujo.VALIDADO) {
+                List<ExamenVariante> variantesExistentes = varianteRepository.findByRolExamenId(rol.getId());
+                if (!variantesExistentes.isEmpty()) {
+                    Set<String> usadas = variantesExistentes.stream()
+                            .map(ExamenVariante::getLetraVariante)
+                            .filter(Objects::nonNull)
+                            .collect(Collectors.toSet());
+                    variantesSolicitadas = seleccionarSiguientesLetrasVariante(usadas, variantesSolicitadas.size());
+                    modoSumativo = true;
+                    if (request.getOutputBasePath() == null || request.getOutputBasePath().isBlank()) {
+                        outputBase = Path.of(basePath, "generados", "rezagados", jobId)
+                                .toString().replace("/", java.io.File.separator);
+                    }
+                }
+            }
+        }
+
         Map<String, Object> mensaje = new HashMap<>();
         mensaje.put("jobId", jobId);
         mensaje.put("rolExamenId", request.getRolExamenId());
         mensaje.put("bancoPreguntasId", request.getBancoPreguntasId());
-        mensaje.put("variantes", request.getVariantes());
+        mensaje.put("variantes", variantesSolicitadas);
         Integer ratio = request.getRatioEstudiantesPorVariante();
         if (ratio == null) {
             ratio = configuracionEvaluacionesService.obtener().getRatioEstudiantesPorVariante();
@@ -160,14 +195,22 @@ public class GeneracionTypstService {
         mensaje.put("configuracionGeneracion", configuracionParaWorker(
                 rol.getTipoParcial() == null ? null : rol.getTipoParcial().getValor()));
         mensaje.put("soloVirtual", Boolean.TRUE.equals(request.getSoloVirtual()) || rol.getModalidad() == ModalidadExamen.VIRTUAL);
+        if (modoSumativo) {
+            mensaje.put("modoRezagados", true);
+        }
         mensaje.put("outputBasePath", outputBase);
-        mensaje.put("estudiantes", obtenerEstudiantesOficiales(rol, request.getSeaGroupId()));
+        mensaje.put("estudiantes", estudiantes);
 
         GeneracionTypstResultadoDto estadoInicial = new GeneracionTypstResultadoDto();
         estadoInicial.setJobId(jobId);
         estadoInicial.setRolExamenId(request.getRolExamenId());
+        if (modoSumativo) {
+            estadoInicial.setModoRezagados(true);
+        }
         estadoInicial.setEstado("PENDIENTE");
-        estadoInicial.setMensaje("Generación encolada, esperando el motor de generación");
+        estadoInicial.setMensaje(modoSumativo
+                ? "Generación sumativa encolada (" + String.join(", ", variantesSolicitadas) + ")"
+                : "Generación encolada, esperando el motor de generación");
         estados.put(jobId, estadoInicial);
         guardarEstadoPersistente(estadoInicial);
 
@@ -184,6 +227,84 @@ public class GeneracionTypstService {
         }
 
         return estadoInicial;
+    }
+
+    /**
+     * Genera y compila síncronamente una variante nueva y barajada (ej. C) para un estudiante
+     * individual (incluidos simulados o de toma tardía) cuando dicha variante aún no existe en el lote.
+     */
+    public void generarVarianteNuevaParaEstudianteSync(String rolExamenId, String codigoEstudiante, String letraVariante) {
+        RolExamen rol = rolRepository.findById(rolExamenId)
+                .orElseThrow(() -> new RuntimeException("Rol de examen no encontrado: " + rolExamenId));
+
+        BancoPreguntas banco = bancoRepository.findTopByRolExamenIdOrderByFechaAprobacionDesc(rol.getId())
+                .orElseThrow(() -> new RuntimeException("No existe banco de preguntas aprobado para el rol: " + rol.getId()));
+
+        MapeoEstudianteVariante mapeo = mapeoRepository.findByRolExamenIdAndCodigoEstudiante(rolExamenId, codigoEstudiante)
+                .orElseThrow(() -> new IllegalArgumentException("Estudiante no registrado en el rol: " + codigoEstudiante));
+
+        String letra = letraVariante.trim().toUpperCase();
+        String jobId = "IND-" + UUID.randomUUID();
+        String outputBase = Path.of(appProperties.getStorage().getBasePath(), "generados", "rezagados", jobId)
+                .toString().replace("/", java.io.File.separator);
+
+        Map<String, String> estMap = new HashMap<>();
+        estMap.put("codigo_estudiante", mapeo.getCodigoEstudiante().trim());
+        estMap.put("nombres", mapeo.getNombres() != null ? mapeo.getNombres().trim() : "ESTUDIANTE");
+        estMap.put("apellido_paterno", mapeo.getApellidoPaterno() != null ? mapeo.getApellidoPaterno().trim() : "");
+        estMap.put("apellido_materno", mapeo.getApellidoMaterno() != null ? mapeo.getApellidoMaterno().trim() : "");
+
+        Map<String, Object> mensaje = new HashMap<>();
+        mensaje.put("jobId", jobId);
+        mensaje.put("rolExamenId", rol.getId());
+        mensaje.put("bancoPreguntasId", banco.getId());
+        mensaje.put("variantes", List.of(letra));
+        mensaje.put("ratioEstudiantesPorVariante", 1);
+        mensaje.put("configuracionGeneracion", configuracionParaWorker(
+                rol.getTipoParcial() == null ? null : rol.getTipoParcial().getValor()));
+        mensaje.put("soloVirtual", rol.getModalidad() == ModalidadExamen.VIRTUAL);
+        mensaje.put("modoRezagados", true);
+        mensaje.put("outputBasePath", outputBase);
+        mensaje.put("estudiantes", List.of(estMap));
+
+        GeneracionTypstResultadoDto estadoInicial = new GeneracionTypstResultadoDto();
+        estadoInicial.setJobId(jobId);
+        estadoInicial.setRolExamenId(rol.getId());
+        estadoInicial.setModoRezagados(true);
+        estadoInicial.setEstado("PENDIENTE");
+        estadoInicial.setMensaje("Compilando variante nueva " + letra + " para " + codigoEstudiante);
+        estados.put(jobId, estadoInicial);
+        guardarEstadoPersistente(estadoInicial);
+
+        try {
+            String json = objectMapper.writeValueAsString(mensaje);
+            rabbitTemplate.convertAndSend(RabbitMQConfig.QUEUE_GENERACION_TYPST, json);
+            log.info("Job individual {} encolado para rol={}, estudiante={}, variante={}",
+                    jobId, rol.getId(), codigoEstudiante, letra);
+        } catch (JsonProcessingException e) {
+            estados.remove(jobId, estadoInicial);
+            throw new RuntimeException("Error al serializar mensaje RabbitMQ para variante individual", e);
+        }
+
+        long limiteMs = System.currentTimeMillis() + 90_000L;
+        while (System.currentTimeMillis() < limiteMs) {
+            GeneracionTypstResultadoDto actual = consultarEstado(jobId);
+            if (actual != null) {
+                if ("COMPLETADO".equalsIgnoreCase(actual.getEstado())) {
+                    return;
+                }
+                if ("ERROR".equalsIgnoreCase(actual.getEstado())) {
+                    throw new RuntimeException("Error al compilar variante " + letra + ": " + actual.getMensaje());
+                }
+            }
+            try {
+                Thread.sleep(500L);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                throw new RuntimeException("Espera interrumpida compilando variante " + letra, ie);
+            }
+        }
+        throw new RuntimeException("Tiempo de espera agotado al compilar la variante nueva " + letra);
     }
 
     public GeneracionTypstResultadoDto solicitarGeneracionRezagados(GeneracionRezagadosRequestDto request,
@@ -454,6 +575,61 @@ public class GeneracionTypstService {
                 .archivoPdfPath(variante.getArchivoPdfPath())
                 .nombreArchivo(archivo.getFileName().toString())
                 .build();
+    }
+
+    @Transactional(readOnly = true)
+    public List<DocumentoExamenDto> listarDocumentosExamen(String rolExamenId) {
+        RolExamen rol = rolRepository.findById(rolExamenId)
+                .orElseThrow(() -> new RuntimeException("Rol de examen no encontrado: " + rolExamenId));
+
+        if (rol.getEstadoFlujo() == null || !ESTADOS_CON_DOCUMENTO.contains(rol.getEstadoFlujo())) {
+            throw new RuntimeException("El examen solo está disponible después de completar la generación");
+        }
+
+        List<ExamenVariante> variantes = varianteRepository.findByRolExamenId(rolExamenId).stream()
+                .filter(v -> v.getArchivoPdfPath() != null && !v.getArchivoPdfPath().isBlank())
+                .sorted(Comparator.comparing(ExamenVariante::getLetraVariante, Comparator.nullsLast(String::compareTo)))
+                .toList();
+
+        if (variantes.isEmpty()) {
+            throw new RuntimeException("No existe un examen generado para el rol de examen");
+        }
+
+        Map<String, List<String>> letrasPorPdf = new LinkedHashMap<>();
+        for (ExamenVariante v : variantes) {
+            letrasPorPdf.computeIfAbsent(v.getArchivoPdfPath(), k -> new ArrayList<>()).add(v.getLetraVariante());
+        }
+
+        Map<String, List<String>> estudiantesPorLetra = new HashMap<>();
+        for (MapeoEstudianteVariante m : mapeoRepository.findByRolExamenId(rolExamenId)) {
+            if (m.getLetraVariante() == null) continue;
+            String nombre = ((m.getNombres() != null ? m.getNombres().trim() : "") + " "
+                    + (m.getApellidoPaterno() != null ? m.getApellidoPaterno().trim() : "") + " "
+                    + (m.getApellidoMaterno() != null ? m.getApellidoMaterno().trim() : "")).trim().replaceAll(" +", " ");
+            String etiqueta = "[" + (m.getCodigoEstudiante() != null ? m.getCodigoEstudiante().trim() : "") + "] " + nombre;
+            estudiantesPorLetra
+                    .computeIfAbsent(m.getLetraVariante().trim().toUpperCase(), k -> new ArrayList<>())
+                    .add(etiqueta);
+        }
+
+        List<DocumentoExamenDto> resultado = new ArrayList<>();
+        for (Map.Entry<String, List<String>> entry : letrasPorPdf.entrySet()) {
+            Path archivo = Paths.get(entry.getKey());
+            List<String> estudiantesTanda = new ArrayList<>();
+            for (String letra : entry.getValue()) {
+                if (letra != null) {
+                    estudiantesTanda.addAll(estudiantesPorLetra.getOrDefault(letra.trim().toUpperCase(), List.of()));
+                }
+            }
+            resultado.add(DocumentoExamenDto.builder()
+                    .rolExamenId(rolExamenId)
+                    .variante(String.join(", ", entry.getValue()))
+                    .archivoPdfPath(entry.getKey())
+                    .nombreArchivo(archivo.getFileName().toString())
+                    .estudiantes(estudiantesTanda)
+                    .build());
+        }
+        return resultado;
     }
 
     /**
@@ -932,6 +1108,13 @@ public class GeneracionTypstService {
             log.warn("No se pudo obtener información de toma de grupos del Gateway para el rol {}: {}", rolExamenId, ex.getMessage());
         }
 
+        Map<String, String> pdfPorLetra = new HashMap<>();
+        for (VarianteResultadoDto vDto : variantesDto) {
+            if (vDto.getLetra() != null && vDto.getArchivoPdfPath() != null && !vDto.getArchivoPdfPath().isBlank()) {
+                pdfPorLetra.put(vDto.getLetra().trim().toUpperCase(), vDto.getArchivoPdfPath());
+            }
+        }
+
         List<MapeoResultadoDto> mapeosDto = resultado.getMapeos() != null ? resultado.getMapeos() : List.of();
         for (MapeoResultadoDto dto : mapeosDto) {
             if (dto.getCodigoEstudiante() == null || dto.getCodigoEstudiante().isBlank()
@@ -955,7 +1138,11 @@ public class GeneracionTypstService {
             mapeo.setApellidoMaterno(valorODefault(dto.getApellidoMaterno(), ""));
             mapeo.setLetraVariante(letra);
             mapeo.setHashControlSeguridad(dto.getHashControl());
-            mapeo.setCuadernilloIndividualPdf(dto.getCuadernilloPdfPath());
+            String pdfEstudiante = dto.getCuadernilloPdfPath();
+            if ((pdfEstudiante == null || pdfEstudiante.isBlank()) && letra != null) {
+                pdfEstudiante = pdfPorLetra.get(letra.trim().toUpperCase());
+            }
+            mapeo.setCuadernilloIndividualPdf(pdfEstudiante);
             mapeo.setEstadoAsistencia("PRESENTE");
 
             StudentItemDto gwEst = gatewayStudentsMap.get(dto.getCodigoEstudiante().trim());

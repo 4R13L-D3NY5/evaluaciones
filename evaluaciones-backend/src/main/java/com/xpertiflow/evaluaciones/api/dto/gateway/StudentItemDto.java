@@ -17,6 +17,7 @@ public class StudentItemDto {
     private Integer paidInstallments;
     private Integer totalInstallments;
     private FinancialAuthorizationDto financialAuthorization;
+    private Boolean secondInstance;
 
     @Data
     public static class FinancialAuthorizationDto {

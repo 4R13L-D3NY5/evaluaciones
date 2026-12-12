@@ -78,6 +78,7 @@ class CartillaOmrServiceTest {
                 cartillaRepository,
                 calificacionOmrRepository,
                 auditoriaRepository,
+                mock(com.xpertiflow.evaluaciones.application.generacion.GeneracionTypstService.class),
                 pdfService,
                 appProperties,
                 unitepcGatewayClient,
@@ -297,8 +298,13 @@ class CartillaOmrServiceTest {
         m1.setNombres("CARLOS QUINTANILLA");
         m1.setLetraVariante("B");
 
+        ExamenVariante varB = new ExamenVariante();
+        varB.setId("VAR-ROL-004-B");
+        varB.setRolExamenId(rolId);
+        varB.setLetraVariante("B");
+
         when(mapeoRepository.findByRolExamenId(rolId)).thenReturn(List.of(m1));
-        when(varianteRepository.findByRolExamenId(rolId)).thenReturn(List.of());
+        when(varianteRepository.findByRolExamenId(rolId)).thenReturn(List.of(varB));
         when(examenIndividualTypstService.generarCuadernilloEstudiante(rolId, "9990001", "B", "admin"))
                 .thenReturn("/storage/generados/ROL-004/cuadernillos/examen.pdf");
 
@@ -323,8 +329,13 @@ class CartillaOmrServiceTest {
         m1.setLetraVariante("C");
         m1.setCuadernilloIndividualPdf(null);
 
+        ExamenVariante varB = new ExamenVariante();
+        varB.setId("VAR-ROL-004-B");
+        varB.setRolExamenId(rolId);
+        varB.setLetraVariante("B");
+
         when(mapeoRepository.findByRolExamenId(rolId)).thenReturn(List.of(m1));
-        when(varianteRepository.findByRolExamenId(rolId)).thenReturn(List.of());
+        when(varianteRepository.findByRolExamenId(rolId)).thenReturn(List.of(varB));
 
         PreparacionCartillasOmrResponseDto resp = service.obtenerPreparacion(rolId);
 

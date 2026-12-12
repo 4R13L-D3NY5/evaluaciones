@@ -262,6 +262,18 @@ export class UnitepcGatewayService {
   /**
    * Fuerza la renovación del token (ahora delegada al backend)
    */
+  public simularHabilitacionSegundaInstancia(groupId: string, studentCode: string): Observable<{
+    groupId: string;
+    studentCode: string;
+    secondInstance: boolean;
+  }> {
+    return this._http.post<{ groupId: string; studentCode: string; secondInstance: boolean }>(
+      `${this._baseUrl}/simular-habilitacion-segunda-instancia`,
+      null,
+      { params: { groupId, studentCode } }
+    );
+  }
+
   public clearTokenCache(): void {
     this._cachedToken = null;
     this._tokenExpiresAt = 0;

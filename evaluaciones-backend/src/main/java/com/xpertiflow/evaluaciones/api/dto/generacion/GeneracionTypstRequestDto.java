@@ -40,4 +40,7 @@ public class GeneracionTypstRequestDto {
     private Boolean soloVirtual = false;
 
     private String outputBasePath;
+
+    /** Selección opcional de códigos de estudiantes (p. ej. 2da Instancia parcial/sumativa). */
+    private List<String> codigosEstudiantes;
 }

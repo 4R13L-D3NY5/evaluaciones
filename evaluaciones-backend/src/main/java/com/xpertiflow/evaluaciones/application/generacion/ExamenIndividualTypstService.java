@@ -66,11 +66,20 @@ public class ExamenIndividualTypstService {
                 ? letraVarianteDeseada.trim().toUpperCase()
                 : (mapeo.getLetraVariante() != null && !mapeo.getLetraVariante().isBlank() ? mapeo.getLetraVariante().trim().toUpperCase() : "A");
 
-        // Buscar archivo Typst oficial en storage/generados/{rolExamenId}/documentos
+        // Buscar primero el archivo Typst específico de la variante solicitada (p. ej. tandas sumativas),
+        // y si no existe, usar el documento Typst oficial en storage/generados/{rolExamenId}/documentos
         Path documentosDir = Path.of(appProperties.getStorage().getBasePath(), "generados", rolExamenId, "documentos");
-        Path typOficial = buscarArchivoTypstOficial(documentosDir);
+        List<ExamenVariante> variantesRol = varianteRepository.findByRolExamenId(rolExamenId);
+        Path typOficial = variantesRol.stream()
+                .filter(v -> v.getLetraVariante() != null && v.getLetraVariante().equalsIgnoreCase(letra))
+                .map(ExamenVariante::getArchivoTypstPath)
+                .filter(p -> p != null && !p.isBlank())
+                .map(Path::of)
+                .filter(Files::exists)
+                .findFirst()
+                .orElseGet(() -> buscarArchivoTypstOficial(documentosDir));
         if (typOficial == null || !Files.exists(typOficial)) {
-            throw new IllegalStateException("No se encontró el documento Typst oficial en " + documentosDir);
+            throw new IllegalStateException("No se encontró el documento Typst oficial para la variante " + letra);
         }
 
         String fullTypst;
@@ -103,15 +112,15 @@ public class ExamenIndividualTypstService {
         // Buscar todos los mapeos para este rol
         List<MapeoEstudianteVariante> mapeosRol = mapeoRepository.findByRolExamenId(rolExamenId);
 
-        // Encontrar un estudiante de referencia que tenga la variante deseada y esté presente en el Typst
+        // Encontrar un estudiante de referencia que tenga exactamente la variante deseada y esté presente en el Typst.
+        // Nunca clonar el bloque de otra variante (ej. A cuando se pidió B), porque quedarían las mismas preguntas.
         MapeoEstudianteVariante refStudent = mapeosRol.stream()
                 .filter(m -> m.getLetraVariante() != null && m.getLetraVariante().equalsIgnoreCase(letra))
                 .filter(m -> fullTypst.contains(m.getCodigoEstudiante().trim()))
                 .findFirst()
-                .orElseGet(() -> mapeosRol.stream()
-                        .filter(m -> fullTypst.contains(m.getCodigoEstudiante().trim()))
-                        .findFirst()
-                        .orElse(null));
+                .orElseThrow(() -> new IllegalStateException(
+                        "La variante " + letra + " no está generada en el documento Typst. "
+                                + "Seleccioná una variante existente o generá una nueva tanda desde Parámetros y generación."));
 
         // Dividir el cuerpo en bloques por estudiante
         String[] chunks = PAGEBREAK_PATTERN.split(body);

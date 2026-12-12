@@ -226,5 +226,69 @@ public class MockUnitepcGatewayController {
         }
         return ResponseEntity.ok(result);
     }
+
+    @PostMapping({
+            "/mock-gateway/api/v1/student/externals/research/student-second-instances",
+            "/api/mock-gateway/api/v1/student/externals/research/student-second-instances",
+            "/mock-gateway/api/v1/university/externals/research/student-second-instances",
+            "/api/mock-gateway/api/v1/university/externals/research/student-second-instances"
+    })
+    @Transactional
+    @Operation(summary = "Recepción simulada de calificaciones de 2da Instancia SEA (0..51)")
+    public ResponseEntity<List<ResearchSecondInstanceRegisterResponseDto>> registrarSegundaInstanciaMock(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestHeader(value = "clientId", required = false) String clientIdHeader,
+            @RequestBody ResearchSecondInstanceRegisterInputDto input) {
+
+        log.info("[MOCK-GATEWAY] Recibido payload 2da instancia: syllabusCourseId={}, totalEstudiantes={}, clientId={}",
+                input != null ? input.getSyllabusCourseId() : null,
+                input != null && input.getStudents() != null ? input.getStudents().size() : 0,
+                clientIdHeader);
+
+        if (input == null || input.getSyllabusCourseId() == null) {
+            return ResponseEntity.badRequest().build();
+        }
+
+        List<ResearchSecondInstanceRegisterResponseDto> responses = new ArrayList<>();
+        List<StudentOldCodeScoreInputDto> estudiantes = input.getStudents() != null ? input.getStudents() : List.of();
+        for (StudentOldCodeScoreInputDto est : estudiantes) {
+            Long oldCode = est.getStudentOldCode();
+            Integer score = est.getScore();
+            boolean valido = oldCode != null && score != null && score >= 0 && score <= 51;
+            if (valido) {
+                MockGatewayCalificacion entidad = mockRepository
+                        .findByGroupIdAndSyllabusCourseIdAndStudentOldCode(
+                                input.getSyllabusCourseId(), input.getSyllabusCourseId(), oldCode)
+                        .orElseGet(() -> MockGatewayCalificacion.builder()
+                                .syllabusCourseId(input.getSyllabusCourseId())
+                                .groupId(input.getSyllabusCourseId())
+                                .studentOldCode(oldCode)
+                                .intentosRecibidos(0)
+                                .build());
+                entidad.setScore(score);
+                entidad.setClientId(clientIdHeader != null ? clientIdHeader : "sin-header");
+                entidad.setIntentosRecibidos(entidad.getIntentosRecibidos() + 1);
+                try {
+                    entidad.setRawRequestJson(objectMapper.writeValueAsString(est));
+                } catch (Exception ignored) {
+                }
+                mockRepository.save(entidad);
+                responses.add(ResearchSecondInstanceRegisterResponseDto.builder()
+                        .syllabusCourseId(input.getSyllabusCourseId())
+                        .oldCode(oldCode)
+                        .completed(true)
+                        .reason(null)
+                        .build());
+            } else {
+                responses.add(ResearchSecondInstanceRegisterResponseDto.builder()
+                        .syllabusCourseId(input.getSyllabusCourseId())
+                        .oldCode(oldCode)
+                        .completed(false)
+                        .reason("Score fuera de rango (0..51) o studentOldCode inválido")
+                        .build());
+            }
+        }
+        return ResponseEntity.ok(responses);
+    }
 }
 

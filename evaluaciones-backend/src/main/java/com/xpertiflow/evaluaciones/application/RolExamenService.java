@@ -491,14 +491,41 @@ public class RolExamenService {
             Map<String, GroupItemDto> resultado = new HashMap<>();
             for (RolExamen rol : pendientes) {
                 GroupItemDto grupo = seleccionarGrupoOficial(rol, grupos);
+                if (grupo == null) {
+                    grupo = construirGrupoRespaldoDesdeRol(rol);
+                }
                 if (grupo != null && grupo.getTeacherName() != null && !grupo.getTeacherName().isBlank()) {
                     resultado.put(rol.getId(), grupo);
                 }
             }
             return resultado;
         } catch (RuntimeException ex) {
-            return Map.of();
+            log.warn("No se pudo consultar grupos en SEA ({}); aplicando respaldo local para roles con seaGroupId.",
+                    ex.getMessage());
+            Map<String, GroupItemDto> respaldo = new HashMap<>();
+            for (RolExamen rol : pendientes) {
+                GroupItemDto grupo = construirGrupoRespaldoDesdeRol(rol);
+                if (grupo != null) {
+                    respaldo.put(rol.getId(), grupo);
+                }
+            }
+            return respaldo;
         }
+    }
+
+    private GroupItemDto construirGrupoRespaldoDesdeRol(RolExamen rol) {
+        if (rol == null
+                || rol.getSeaGroupId() == null || rol.getSeaGroupId().isBlank()
+                || rol.getDocenteNombre() == null || rol.getDocenteNombre().isBlank()) {
+            return null;
+        }
+        GroupItemDto dto = new GroupItemDto();
+        dto.setGroupId(rol.getSeaGroupId());
+        dto.setSyllabusCourseId(rol.getSeaSyllabusCourseId());
+        dto.setCode(rol.getGrupo());
+        dto.setTeacherName(rol.getDocenteNombre());
+        dto.setTeacherIdentityNumber(rol.getDocenteCi());
+        return dto;
     }
 
     private GroupItemDto seleccionarGrupoOficial(RolExamen rol, List<GroupItemDto> grupos) {

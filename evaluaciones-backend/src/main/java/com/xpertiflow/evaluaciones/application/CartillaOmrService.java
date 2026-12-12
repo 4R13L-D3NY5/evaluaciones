@@ -24,6 +24,7 @@ import com.xpertiflow.evaluaciones.domain.repository.RolExamenRepository;
 import com.xpertiflow.evaluaciones.infrastructure.gateway.UnitepcGatewayClient;
 import com.xpertiflow.evaluaciones.api.dto.gateway.StudentItemDto;
 import com.xpertiflow.evaluaciones.application.generacion.ExamenIndividualTypstService;
+import com.xpertiflow.evaluaciones.application.generacion.GeneracionTypstService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -73,6 +74,10 @@ public class CartillaOmrService {
     private final CartillaOmrRepository cartillaRepository;
     private final CalificacionOmrRepository calificacionOmrRepository;
     private final AuditoriaEvaluacionRepository auditoriaRepository;
+    private final GeneracionTypstService generacionTypstService;
+
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
     private final CartillaOmrPdfService pdfService;
     private final AppProperties appProperties;
     private final UnitepcGatewayClient unitepcGatewayClient;
@@ -138,10 +143,12 @@ public class CartillaOmrService {
                     String cuadernilloPdf = mapeo != null ? mapeo.getCuadernilloIndividualPdf() : null;
                     boolean esIndividual = (mapeo == null)
                             || (cuadernilloPdf == null)
-                            || (!cuadernilloPdf.contains("_Examenes_Oficiales.pdf"));
+                            || (!cuadernilloPdf.contains("_Examenes_Oficiales.pdf"))
+                            || cuadernilloPdf.contains("rezagados");
 
-                    // Si apunta al documento unificado del lote completo, validar si este estudiante está en él
-                    if (cuadernilloPdf != null && cuadernilloPdf.contains("_Examenes_Oficiales.pdf")) {
+                    // Si apunta al documento unificado del lote principal (no rezagados), validar si este estudiante está en él
+                    if (cuadernilloPdf != null && cuadernilloPdf.contains("_Examenes_Oficiales.pdf")
+                            && !cuadernilloPdf.contains("rezagados")) {
                         if (typOficialContenido == null || !typOficialContenido.contains(estudiante.codigo().trim())) {
                             cuadernilloPdf = null;
                             esIndividual = true;
@@ -191,9 +198,11 @@ public class CartillaOmrService {
                     .map(m -> m.getCodigoEstudiante().trim())
                     .collect(Collectors.toSet());
 
+            boolean esSegundaInstancia = rol.getTipoParcial() == com.xpertiflow.evaluaciones.domain.enums.TipoParcial.SEGUNDA_INSTANCIA;
             List<StudentItemDto> estudiantesNuevos = estudiantesGateway.stream()
                     .filter(e -> e.getStudentCode() != null && !e.getStudentCode().isBlank())
                     .filter(e -> !codigosExistentes.contains(e.getStudentCode().trim()))
+                    .filter(e -> !esSegundaInstancia || Boolean.TRUE.equals(e.getSecondInstance()))
                     .sorted(Comparator.comparing(StudentItemDto::getStudentCode, OrdenEstudiantes.comparadorCodigo()))
                     .toList();
 
@@ -281,10 +290,24 @@ public class CartillaOmrService {
 
     @Transactional
     public byte[] generarPdfTemporal(String rolExamenId) {
+        return generarPdfTemporal(rolExamenId, null);
+    }
+
+    @Transactional
+    public byte[] generarPdfTemporal(String rolExamenId, String codigoEstudiante) {
         RolExamen rol = rolExamenRepository.findById(rolExamenId)
                 .orElseThrow(() -> new IllegalArgumentException("Rol de examen no encontrado: " + rolExamenId));
         validarEstadoParaMarcas(rol);
         List<CartillaOmr> cartillas = construirCartillas(rolExamenId, rol);
+        if (codigoEstudiante != null && !codigoEstudiante.isBlank()) {
+            String codigoBuscado = codigoEstudiante.trim();
+            cartillas = cartillas.stream()
+                    .filter(c -> c.getCodigoEstudiante() != null && c.getCodigoEstudiante().trim().equalsIgnoreCase(codigoBuscado))
+                    .toList();
+            if (cartillas.isEmpty()) {
+                throw new IllegalArgumentException("No se encontró cartilla OMR para el estudiante: " + codigoBuscado);
+            }
+        }
         try {
             return pdfService.generarBytes(rol, cartillas);
         } catch (IOException exception) {
@@ -297,12 +320,59 @@ public class CartillaOmrService {
         RolExamen rol = rolExamenRepository.findById(rolExamenId)
                 .orElseThrow(() -> new IllegalArgumentException("Rol de examen no encontrado: " + rolExamenId));
         validarEstadoParaLista(rol);
-        List<CartillaOmr> cartillas = construirCartillas(rolExamenId, rol);
+        List<CartillaOmr> cartillas = rol.getTipoParcial() == com.xpertiflow.evaluaciones.domain.enums.TipoParcial.SEGUNDA_INSTANCIA
+                ? construirCartillasListaCompletaGrupo(rolExamenId, rol)
+                : construirCartillas(rolExamenId, rol);
         try {
             return pdfService.generarListaBytes(rol, cartillas);
         } catch (IOException exception) {
             throw new IllegalStateException("No se pudo generar la lista de estudiantes", exception);
         }
+    }
+
+    private List<CartillaOmr> construirCartillasListaCompletaGrupo(String rolExamenId, RolExamen rol) {
+        Map<String, DatosEstudiante> combinados = new java.util.LinkedHashMap<>();
+        String groupIdOficial = resolverGrupoOficialParaMarcas(rol);
+        if (groupIdOficial != null && !groupIdOficial.isBlank()) {
+            try {
+                List<StudentItemDto> oficiales = unitepcGatewayClient.getStudentsByGroup(groupIdOficial);
+                if (oficiales != null) {
+                    for (StudentItemDto est : oficiales) {
+                        if (est.getStudentCode() != null && !est.getStudentCode().isBlank()
+                                && est.getFullName() != null && !est.getFullName().isBlank()) {
+                            String cod = est.getStudentCode().trim();
+                            combinados.put(cod, new DatosEstudiante(cod, est.getFullName().trim()));
+                        }
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Si el gateway falla, se continúa con los mapeos locales.
+            }
+        }
+        for (MapeoEstudianteVariante m : mapeoRepository.findByRolExamenId(rolExamenId)) {
+            if (m.getCodigoEstudiante() != null && !m.getCodigoEstudiante().isBlank()) {
+                String cod = m.getCodigoEstudiante().trim();
+                combinados.putIfAbsent(cod, new DatosEstudiante(cod, nombreCompleto(m)));
+            }
+        }
+        List<DatosEstudiante> ordenados = combinados.values().stream()
+                .sorted(Comparator.comparing(DatosEstudiante::codigo, OrdenEstudiantes.comparadorCodigo()))
+                .toList();
+        if (ordenados.isEmpty()) {
+            return construirCartillas(rolExamenId, rol);
+        }
+        List<CartillaOmr> cartillas = new java.util.ArrayList<>();
+        for (int i = 0; i < ordenados.size(); i++) {
+            DatosEstudiante est = ordenados.get(i);
+            CartillaOmr c = new CartillaOmr();
+            c.setNumeroOrden(i + 1);
+            c.setCodigoMateria(rol.getMateriaCodigo());
+            c.setGrupo(rol.getGrupo());
+            c.setCodigoEstudiante(est.codigo());
+            c.setNombreCompleto(est.nombreCompleto());
+            cartillas.add(c);
+        }
+        return cartillas;
     }
 
     @Transactional
@@ -559,9 +629,18 @@ public class CartillaOmrService {
         }
     }
 
-    @Transactional
     public PreparacionCartillasOmrResponseDto generarExamenEstudiante(String rolExamenId, String codigoEstudiante, String variante, String usuario) {
-        examenIndividualTypstService.generarCuadernilloEstudiante(rolExamenId, codigoEstudiante, variante, usuario);
+        String letraSolicitada = (variante != null && !variante.isBlank()) ? variante.trim().toUpperCase() : null;
+        boolean existeEnLote = letraSolicitada != null && varianteRepository.findByRolExamenId(rolExamenId).stream()
+                .anyMatch(v -> v.getLetraVariante() != null && v.getLetraVariante().equalsIgnoreCase(letraSolicitada));
+        if (letraSolicitada != null && !existeEnLote) {
+            generacionTypstService.generarVarianteNuevaParaEstudianteSync(rolExamenId, codigoEstudiante, letraSolicitada);
+            if (entityManager != null) {
+                entityManager.clear();
+            }
+        } else {
+            examenIndividualTypstService.generarCuadernilloEstudiante(rolExamenId, codigoEstudiante, variante, usuario);
+        }
         return obtenerPreparacion(rolExamenId);
     }
 

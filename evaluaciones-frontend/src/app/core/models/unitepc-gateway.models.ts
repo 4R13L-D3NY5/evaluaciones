@@ -91,6 +91,7 @@ export interface GroupStudentItem {
   paidInstallments?: number;
   totalInstallments?: number;
   financialAuthorization?: FinancialAuthorization | null;
+  secondInstance?: boolean | null;
 }
 
 export function tieneAutorizacionFinancieraVigente(

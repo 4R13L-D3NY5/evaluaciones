@@ -13,6 +13,7 @@ export interface EstudianteInscrito {
   varianteAsignada?: string;
   letraVariante?: string;
   hashControl?: string;
+  secondInstance?: boolean;
 }
 
 /**
@@ -79,7 +80,8 @@ export class EstudiantesGatewayService {
       nombres: nombres.toUpperCase(),
       apellido1: apellido1.toUpperCase(),
       apellido2: apellido2.toUpperCase(),
-      courseState: item.courseState || 'CURSANDO'
+      courseState: item.courseState || 'CURSANDO',
+      secondInstance: item.secondInstance === true
     };
   }
 
