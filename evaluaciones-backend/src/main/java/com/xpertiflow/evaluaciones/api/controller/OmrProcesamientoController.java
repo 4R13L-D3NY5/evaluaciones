@@ -65,9 +65,13 @@ public class OmrProcesamientoController {
     public ResponseEntity<JsonNode> procesar(@PathVariable String rolExamenId,
                                              @RequestParam("file") MultipartFile archivo,
                                              @RequestParam(required = false) String impresora,
-                                             @RequestParam(required = false, defaultValue = "false") boolean permitirCantidadDiferente) {
+                                             @RequestParam(required = false, defaultValue = "false") boolean permitirCantidadDiferente,
+                                             @RequestParam(required = false, defaultValue = "false") boolean reemplazarPrevias,
+                                             Authentication authentication,
+                                             HttpServletRequest httpRequest) {
         return ResponseEntity.accepted().body(
-                omrProcesamientoService.solicitar(rolExamenId, archivo, impresora, permitirCantidadDiferente));
+                omrProcesamientoService.solicitar(rolExamenId, archivo, impresora, permitirCantidadDiferente,
+                        reemplazarPrevias, authentication, httpRequest == null ? null : httpRequest.getRemoteAddr()));
     }
 
     @PostMapping("/{rolExamenId}/procesar-lectura")
@@ -247,6 +251,19 @@ public class OmrProcesamientoController {
             HttpServletRequest httpRequest) {
         return ResponseEntity.ok(omrProcesamientoService.anularExamenEstudiante(rolExamenId, codigoEstudiante, anular, motivo, authentication,
                 httpRequest == null ? null : httpRequest.getRemoteAddr()));
+    }
+
+    @DeleteMapping("/{rolExamenId}/estudiantes/{codigoEstudiante}/calificacion")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','PERSONAL_EVALUACIONES') and @accesoAcademicoService.puedeAccederRol(#rolExamenId, authentication)")
+    @Operation(summary = "Eliminar una calificación OMR errónea no sincronizada con el SEA")
+    public ResponseEntity<Void> eliminarCalificacionEstudiante(
+            @PathVariable String rolExamenId,
+            @PathVariable String codigoEstudiante,
+            Authentication authentication,
+            HttpServletRequest httpRequest) {
+        omrProcesamientoService.eliminarCalificacionEstudiante(rolExamenId, codigoEstudiante, authentication,
+                httpRequest == null ? null : httpRequest.getRemoteAddr());
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{rolExamenId}/estudiantes-nomina")

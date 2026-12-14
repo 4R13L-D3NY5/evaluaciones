@@ -176,11 +176,21 @@ public class PoliticaTiempoEvaluacionesService {
     }
 
     public void exigirCreacionPermitida(Authentication authentication) {
+        exigirCreacionPermitida(null, authentication);
+    }
+
+    public void exigirCreacionPermitida(com.xpertiflow.evaluaciones.api.dto.RolExamenRequestDto dto, Authentication authentication) {
         if (esDirectorCarrera(authentication)) {
-            Boolean permitirDirector = configuracion().getPermitirDirectorEdicionRoles();
+            boolean esSegundaInstancia = dto != null
+                    && dto.getTipoParcial() == com.xpertiflow.evaluaciones.domain.enums.TipoParcial.SEGUNDA_INSTANCIA;
+            Boolean permitirDirector = esSegundaInstancia
+                    ? configuracion().getPermitirDirectorSegundaInstancia()
+                    : configuracion().getPermitirDirectorEdicionRoles();
             if (permitirDirector != null && !permitirDirector) {
                 throw new org.springframework.security.access.AccessDeniedException(
-                        "El Director de Carrera tiene deshabilitado el registro manual de exámenes por configuración institucional.");
+                        esSegundaInstancia
+                                ? "El Director de Carrera tiene deshabilitada la programación de 2da Instancia por configuración institucional."
+                                : "El Director de Carrera tiene deshabilitado el registro manual de exámenes por configuración institucional.");
             }
         }
     }
@@ -191,10 +201,16 @@ public class PoliticaTiempoEvaluacionesService {
 
     public void exigirEdicionPermitida(RolExamen rol, java.time.LocalDate nuevaFecha, String nuevoHorario, Authentication authentication) {
         if (esDirectorCarrera(authentication)) {
-            Boolean permitirDirector = configuracion().getPermitirDirectorEdicionRoles();
+            boolean esSegundaInstancia = rol != null
+                    && rol.getTipoParcial() == com.xpertiflow.evaluaciones.domain.enums.TipoParcial.SEGUNDA_INSTANCIA;
+            Boolean permitirDirector = esSegundaInstancia
+                    ? configuracion().getPermitirDirectorSegundaInstancia()
+                    : configuracion().getPermitirDirectorEdicionRoles();
             if (permitirDirector != null && !permitirDirector) {
                 throw new org.springframework.security.access.AccessDeniedException(
-                        "El Director de Carrera tiene deshabilitada la edición de roles de examen por configuración institucional.");
+                        esSegundaInstancia
+                                ? "El Director de Carrera tiene deshabilitada la edición de 2da Instancia por configuración institucional."
+                                : "El Director de Carrera tiene deshabilitada la edición de roles de examen por configuración institucional.");
             }
         }
         if (esAdministrador(authentication) || esAutoridadAcademica(authentication)) {

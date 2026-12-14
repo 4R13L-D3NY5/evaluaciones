@@ -34,6 +34,22 @@ export interface Respaldo {
   dumpDisponible?: boolean;
 }
 
+export interface DumpPartInfo {
+  partNumber: number;
+  startByte: number;
+  endByte: number;
+  sizeBytes: number;
+  filename: string;
+}
+
+export interface DumpPartsResponse {
+  backupId: string;
+  totalBytes: number;
+  partSizeBytes: number;
+  totalParts: number;
+  parts: DumpPartInfo[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class RespaldosService {
   private readonly http = inject(HttpClient);
@@ -48,4 +64,7 @@ export class RespaldosService {
   eliminarLocal(id: string): Observable<Respaldo> { return this.http.delete<Respaldo>(`${this.baseUrl}/${id}/local`); }
   restaurar(id: string, confirmacion: string): Observable<Respaldo> { return this.http.post<Respaldo>(`${this.baseUrl}/${id}/restore`, { confirmacion }); }
   descargarDump(id: string): Observable<Blob> { return this.http.get(`${this.baseUrl}/${id}/dump`, { responseType: 'blob' }); }
+  obtenerPartesDump(id: string, partSizeMb = 500): Observable<DumpPartsResponse> {
+    return this.http.get<DumpPartsResponse>(`${this.baseUrl}/${id}/dump/parts`, { params: { partSizeMb } });
+  }
 }

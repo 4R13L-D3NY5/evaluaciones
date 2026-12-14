@@ -598,4 +598,104 @@ class OmrProcesamientoServiceTest {
                 .isInstanceOf(AccessDeniedException.class)
                 .hasMessageContaining("Solo el personal o responsable de evaluaciones o el administrador pueden ajustar manualmente los incisos");
     }
+
+    @Test
+    void solicitar_conReemplazarPrevias_eliminaSoloNoSincronizadasNiReprogramadasYRegistraAuditoria() throws Exception {
+        rol.setEstudiantesInscritosCount(3);
+        when(rolExamenRepository.findById(rolId)).thenReturn(Optional.of(rol));
+
+        List<MapeoEstudianteVariante> mapeos = new ArrayList<>();
+        for (int i = 1; i <= 3; i++) {
+            MapeoEstudianteVariante m = new MapeoEstudianteVariante();
+            m.setRolExamenId(rolId);
+            m.setCodigoEstudiante("EST-" + i);
+            m.setCuadernilloIndividualPdf("/storage/generados/" + rolId + "/MAT-101_Examenes_Oficiales.pdf");
+            mapeos.add(m);
+        }
+        when(mapeoRepository.findByRolExamenId(rolId)).thenReturn(mapeos);
+
+        CalificacionOmr cErronea = new CalificacionOmr();
+        cErronea.setRolExamenId(rolId);
+        cErronea.setCodigoEstudiante("EST-1");
+        cErronea.setSincronizadoSea(false);
+        cErronea.setEsReprogramado(false);
+
+        CalificacionOmr cSincronizada = new CalificacionOmr();
+        cSincronizada.setRolExamenId(rolId);
+        cSincronizada.setCodigoEstudiante("EST-2");
+        cSincronizada.setSincronizadoSea(true);
+        cSincronizada.setEsReprogramado(false);
+
+        CalificacionOmr cReprogramada = new CalificacionOmr();
+        cReprogramada.setRolExamenId(rolId);
+        cReprogramada.setCodigoEstudiante("EST-3");
+        cReprogramada.setSincronizadoSea(false);
+        cReprogramada.setEsReprogramado(true);
+
+        when(calificacionRepository.findByRolExamenIdOrderByCodigoEstudianteAsc(rolId))
+                .thenReturn(List.of(cErronea, cSincronizada, cReprogramada));
+
+        Path tempDir = Files.createTempDirectory("omr_reemplazo_test_");
+        AppProperties.Storage storage = new AppProperties.Storage();
+        storage.setBasePath(tempDir.toString());
+        when(appProperties.getStorage()).thenReturn(storage);
+
+        MockMultipartFile archivo1 = crearPdfDePaginas(1);
+        var resp = service.solicitar(rolId, archivo1, "", true, true, auth, "10.0.0.15");
+
+        assertThat(resp.path("estado").asText()).isEqualTo("EN_COLA");
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<CalificacionOmr>> deleteCaptor = ArgumentCaptor.forClass(List.class);
+        verify(calificacionRepository).deleteAllInBatch(deleteCaptor.capture());
+        assertThat(deleteCaptor.getValue()).containsExactly(cErronea);
+
+        ArgumentCaptor<AuditoriaEvaluacion> audCaptor = ArgumentCaptor.forClass(AuditoriaEvaluacion.class);
+        verify(auditoriaRepository).save(audCaptor.capture());
+        assertThat(audCaptor.getValue().getAccion()).isEqualTo("LIMPIEZA_LOTE_OMR_PREVIO");
+        assertThat(audCaptor.getValue().getDetallesJson()).contains("\"eliminadasNoSincronizadas\":1");
+        assertThat(audCaptor.getValue().getDetallesJson()).contains("\"conservadasSincronizadasOReprogramadas\":2");
+    }
+
+    @Test
+    void eliminarCalificacionEstudiante_eliminaNoSincronizadaYRegistraAuditoria() {
+        when(rolExamenRepository.findById(rolId)).thenReturn(Optional.of(rol));
+
+        CalificacionOmr cal = new CalificacionOmr();
+        cal.setId(55L);
+        cal.setRolExamenId(rolId);
+        cal.setCodigoEstudiante("1106213");
+        cal.setEstudianteNombreCompleto("PONCE ROSALES JOSE ALFREDO");
+        cal.setLetraVariante("E");
+        cal.setNotaSobre100(new java.math.BigDecimal("20.41"));
+        cal.setSincronizadoSea(false);
+        cal.setEsReprogramado(false);
+
+        when(calificacionRepository.findByRolExamenIdAndCodigoEstudiante(rolId, "1106213"))
+                .thenReturn(Optional.of(cal));
+
+        service.eliminarCalificacionEstudiante(rolId, "1106213", auth, "10.0.0.15");
+
+        verify(calificacionRepository).delete(cal);
+        ArgumentCaptor<AuditoriaEvaluacion> audCaptor = ArgumentCaptor.forClass(AuditoriaEvaluacion.class);
+        verify(auditoriaRepository).save(audCaptor.capture());
+        assertThat(audCaptor.getValue().getAccion()).isEqualTo("CALIFICACION_OMR_ELIMINADA");
+    }
+
+    @Test
+    void eliminarCalificacionEstudiante_rechazaSiYaSincronizadaConSea() {
+        when(rolExamenRepository.findById(rolId)).thenReturn(Optional.of(rol));
+
+        CalificacionOmr cal = new CalificacionOmr();
+        cal.setRolExamenId(rolId);
+        cal.setCodigoEstudiante("1105262");
+        cal.setSincronizadoSea(true);
+
+        when(calificacionRepository.findByRolExamenIdAndCodigoEstudiante(rolId, "1105262"))
+                .thenReturn(Optional.of(cal));
+
+        assertThatThrownBy(() -> service.eliminarCalificacionEstudiante(rolId, "1105262", auth, "10.0.0.15"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("ya fue sincronizada con el SEA");
+    }
 }

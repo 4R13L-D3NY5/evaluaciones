@@ -101,14 +101,24 @@ interface PreguntaSeleccionadaAnulacionOmr {
             <span class="block text-[10px] uppercase tracking-wide font-black text-muted-foreground">Impresora utilizada (opcional)</span>
             <input type="text" [ngModel]="impresoraOmr()" (ngModelChange)="impresoraOmr.set($event)" placeholder="Ej. HP-Laser-01" class="w-full bg-card border border-border rounded-lg px-3 py-2 text-xs font-bold text-foreground" />
           </label>
-          <label class="flex items-center gap-2 text-xs font-bold text-foreground cursor-pointer select-none">
-            <input
-              type="checkbox"
-              [ngModel]="permitirCantidadDiferenteOmr()"
-              (ngModelChange)="permitirCantidadDiferenteOmr.set($event)"
-              class="w-3.5 h-3.5 text-primary rounded border-border cursor-pointer" />
-            <span>Permitir calificar cantidad diferente al grupo</span>
-          </label>
+          <div class="flex flex-col gap-1.5">
+            <label class="flex items-center gap-2 text-xs font-bold text-foreground cursor-pointer select-none">
+              <input
+                type="checkbox"
+                [ngModel]="permitirCantidadDiferenteOmr()"
+                (ngModelChange)="permitirCantidadDiferenteOmr.set($event)"
+                class="w-3.5 h-3.5 text-primary rounded border-border cursor-pointer" />
+              <span>Permitir calificar cantidad diferente al grupo</span>
+            </label>
+            <label class="flex items-center gap-2 text-xs font-bold text-rose-700 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                [ngModel]="reemplazarCalificacionesPreviasOmr()"
+                (ngModelChange)="reemplazarCalificacionesPreviasOmr.set($event)"
+                class="w-3.5 h-3.5 text-rose-600 rounded border-rose-300 cursor-pointer" />
+              <span>Reemplazar calificaciones OMR previas no sincronizadas</span>
+            </label>
+          </div>
 
           <!-- Input oculto para subir PDF o imágenes -->
           <input 
@@ -1149,6 +1159,7 @@ export class CalificacionOmrComponent implements OnInit {
   public configuracionesOmr = signal<ConfiguracionOmr[]>([]);
   public impresoraOmr = signal<string>('');
   public permitirCantidadDiferenteOmr = signal<boolean>(false);
+  public reemplazarCalificacionesPreviasOmr = signal<boolean>(false);
 
   // La anulación es por variante y pregunta: el backend la persiste, audita
   // y recalcula todas las calificaciones de los estudiantes afectados.
@@ -1814,9 +1825,13 @@ export class CalificacionOmrComponent implements OnInit {
       rolId,
       archivo,
       this.impresoraOmr(),
-      this.permitirCantidadDiferenteOmr()
+      this.permitirCantidadDiferenteOmr(),
+      this.reemplazarCalificacionesPreviasOmr()
     ).subscribe({
-      next: aceptado => this._esperarResultadoOmr(aceptado.jobId, archivo),
+      next: aceptado => {
+        this.reemplazarCalificacionesPreviasOmr.set(false);
+        this._esperarResultadoOmr(aceptado.jobId, archivo);
+      },
       error: error => {
         console.error('Error enviando escaneo OMR al backend:', error);
         this.procesandoOmr.set(false);

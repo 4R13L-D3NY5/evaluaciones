@@ -231,13 +231,14 @@ export class OmrProcesamientoService {
     rolExamenId: string,
     archivo: File,
     impresora = '',
-    permitirCantidadDiferente = false
+    permitirCantidadDiferente = false,
+    reemplazarPrevias = false
   ): Observable<OmrJobResponse> {
-    return this._enviarArchivo(rolExamenId, archivo, 'procesar', impresora, permitirCantidadDiferente);
+    return this._enviarArchivo(rolExamenId, archivo, 'procesar', impresora, permitirCantidadDiferente, reemplazarPrevias);
   }
 
   public procesarLecturaConciliacion(rolExamenId: string, archivo: File, impresora = ''): Observable<OmrJobResponse> {
-    return this._enviarArchivo(rolExamenId, archivo, 'procesar-lectura', impresora, false);
+    return this._enviarArchivo(rolExamenId, archivo, 'procesar-lectura', impresora, false, false);
   }
 
   private _enviarArchivo(
@@ -245,7 +246,8 @@ export class OmrProcesamientoService {
     archivo: File,
     operacion: string,
     impresora = '',
-    permitirCantidadDiferente = false
+    permitirCantidadDiferente = false,
+    reemplazarPrevias = false
   ): Observable<OmrJobResponse> {
     const datos = new FormData();
     datos.append('file', archivo, archivo.name);
@@ -256,6 +258,9 @@ export class OmrProcesamientoService {
     }
     if (permitirCantidadDiferente) {
       params.set('permitirCantidadDiferente', 'true');
+    }
+    if (reemplazarPrevias) {
+      params.set('reemplazarPrevias', 'true');
     }
     const query = params.toString();
     const url = query
@@ -270,6 +275,10 @@ export class OmrProcesamientoService {
 
   public listarCalificaciones(rolExamenId: string): Observable<CalificacionOmrResponse[]> {
     return this._http.get<CalificacionOmrResponse[]>(`/api/omr/${rolExamenId}/calificaciones`);
+  }
+
+  public eliminarCalificacionEstudiante(rolExamenId: string, codigoEstudiante: string): Observable<void> {
+    return this._http.delete<void>(`/api/omr/${rolExamenId}/estudiantes/${encodeURIComponent(codigoEstudiante)}/calificacion`);
   }
 
   public consultarPatronCalificado(rolExamenId: string): Observable<PatronCalificadoResponse> {

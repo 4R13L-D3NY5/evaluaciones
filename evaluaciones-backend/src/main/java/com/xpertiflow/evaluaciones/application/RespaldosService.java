@@ -169,6 +169,53 @@ public class RespaldosService {
 
     @Transactional(readOnly = true)
     public Resource descargarDump(String id) {
+        Path dumpPath = resolverDumpListo(id);
+        return new FileSystemResource(dumpPath);
+    }
+
+    @Transactional(readOnly = true)
+    public com.xpertiflow.evaluaciones.api.dto.backup.DumpPartsResponseDto obtenerPartesDump(String id, int partSizeMb) {
+        Path dumpPath = resolverDumpListo(id);
+        long totalBytes;
+        try {
+            totalBytes = Files.size(dumpPath);
+        } catch (java.io.IOException ex) {
+            throw new IllegalStateException("No se pudo leer el tamaño del dump.", ex);
+        }
+        int clampedMb = Math.max(100, Math.min(900, partSizeMb));
+        long partSizeBytes = (long) clampedMb * 1024L * 1024L;
+        int totalParts = (int) Math.max(1L, (totalBytes + partSizeBytes - 1L) / partSizeBytes);
+        List<com.xpertiflow.evaluaciones.api.dto.backup.DumpPartInfoDto> parts = new java.util.ArrayList<>(totalParts);
+        for (int i = 1; i <= totalParts; i++) {
+            long start = (long) (i - 1) * partSizeBytes;
+            long end = Math.min(totalBytes - 1L, start + partSizeBytes - 1L);
+            long size = Math.max(0L, end - start + 1L);
+            String filename = "sea_evaluaciones_" + id + ".dump.part" + String.format("%03d", i);
+            parts.add(new com.xpertiflow.evaluaciones.api.dto.backup.DumpPartInfoDto(i, start, end, size, filename));
+        }
+        return new com.xpertiflow.evaluaciones.api.dto.backup.DumpPartsResponseDto(
+                id, totalBytes, partSizeBytes, totalParts, parts);
+    }
+
+    @Transactional(readOnly = true)
+    public PartResource descargarParteDump(String id, int partNumber, int partSizeMb) {
+        var info = obtenerPartesDump(id, partSizeMb);
+        if (partNumber < 1 || partNumber > info.totalParts()) {
+            throw new IllegalArgumentException("Número de parte inválido: " + partNumber + " (total: " + info.totalParts() + ")");
+        }
+        var part = info.parts().get(partNumber - 1);
+        Path dumpPath = resolverDumpListo(id);
+        try {
+            java.nio.channels.FileChannel channel = java.nio.channels.FileChannel.open(dumpPath, java.nio.file.StandardOpenOption.READ);
+            channel.position(part.startByte());
+            java.io.InputStream bounded = new BoundedChannelInputStream(channel, part.sizeBytes());
+            return new PartResource(new org.springframework.core.io.InputStreamResource(bounded), part.sizeBytes(), part.filename());
+        } catch (java.io.IOException ex) {
+            throw new IllegalStateException("No se pudo abrir la parte " + partNumber + " del dump.", ex);
+        }
+    }
+
+    private Path resolverDumpListo(String id) {
         Respaldo respaldo = obtener(id);
         exigirEstado(respaldo, List.of("GENERADO", "COPIADO", "VERIFICANDO", "VERIFICADO"),
                 "Solo se puede descargar el dump de respaldos generados o verificados.");
@@ -177,7 +224,46 @@ public class RespaldosService {
             publicar(Map.of("operacion", "EXTRACT_DUMP", "backupId", id));
             throw new IllegalStateException("El dump de base de datos se está preparando desde el snapshot seguro. Por favor intente la descarga en unos instantes.");
         }
-        return new FileSystemResource(dumpPath);
+        return dumpPath;
+    }
+
+    public record PartResource(Resource resource, long sizeBytes, String filename) {}
+
+    private static final class BoundedChannelInputStream extends java.io.InputStream {
+        private final java.nio.channels.FileChannel channel;
+        private long remaining;
+
+        BoundedChannelInputStream(java.nio.channels.FileChannel channel, long sizeBytes) {
+            this.channel = channel;
+            this.remaining = sizeBytes;
+        }
+
+        @Override
+        public int read() throws java.io.IOException {
+            byte[] one = new byte[1];
+            int n = read(one, 0, 1);
+            return n == -1 ? -1 : (one[0] & 0xFF);
+        }
+
+        @Override
+        public int read(byte[] b, int off, int len) throws java.io.IOException {
+            if (remaining <= 0) {
+                return -1;
+            }
+            int toRead = (int) Math.min(len, remaining);
+            java.nio.ByteBuffer buf = java.nio.ByteBuffer.wrap(b, off, toRead);
+            int n = channel.read(buf);
+            if (n <= 0) {
+                return -1;
+            }
+            remaining -= n;
+            return n;
+        }
+
+        @Override
+        public void close() throws java.io.IOException {
+            channel.close();
+        }
     }
 
     private RespaldoResponseDto toDto(Respaldo item) {

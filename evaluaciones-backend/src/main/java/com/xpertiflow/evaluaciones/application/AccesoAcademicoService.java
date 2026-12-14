@@ -269,7 +269,17 @@ public class AccesoAcademicoService {
         }
     }
 
+    public boolean puedeCrearRolExamen(com.xpertiflow.evaluaciones.api.dto.RolExamenRequestDto dto, Authentication authentication) {
+        boolean esSegundaInstancia = dto != null
+                && dto.getTipoParcial() == com.xpertiflow.evaluaciones.domain.enums.TipoParcial.SEGUNDA_INSTANCIA;
+        return puedeModificarRolesExamenInterno(authentication, esSegundaInstancia);
+    }
+
     public boolean puedeModificarRolesExamen(Authentication authentication) {
+        return puedeModificarRolesExamenInterno(authentication, false);
+    }
+
+    private boolean puedeModificarRolesExamenInterno(Authentication authentication, boolean esSegundaInstancia) {
         if (authentication == null || !authentication.isAuthenticated()) return false;
         if (tieneRol(authentication, "ADMINISTRADOR_SISTEMA")
                 || tieneRol(authentication, "RESPONSABLE_EVALUACIONES")) return true;
@@ -280,7 +290,9 @@ public class AccesoAcademicoService {
 
         if ("DIRECTOR_CARRERA".equals(rolUsuario)) {
             return configuracionRepository.findById((short) 1)
-                    .map(com.xpertiflow.evaluaciones.domain.entity.ConfiguracionEvaluaciones::getPermitirDirectorEdicionRoles)
+                    .map(cfg -> esSegundaInstancia
+                            ? !Boolean.FALSE.equals(cfg.getPermitirDirectorSegundaInstancia())
+                            : cfg.getPermitirDirectorEdicionRoles())
                     .orElse(true);
         }
 
@@ -292,7 +304,10 @@ public class AccesoAcademicoService {
     }
 
     public boolean puedeModificarRol(String rolExamenId, Authentication authentication) {
-        if (!puedeModificarRolesExamen(authentication)) {
+        boolean esSegundaInstancia = rolExamenRepository.findById(rolExamenId)
+                .map(r -> r.getTipoParcial() == com.xpertiflow.evaluaciones.domain.enums.TipoParcial.SEGUNDA_INSTANCIA)
+                .orElse(false);
+        if (!puedeModificarRolesExamenInterno(authentication, esSegundaInstancia)) {
             return false;
         }
         return puedeAccederRol(rolExamenId, authentication);

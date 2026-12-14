@@ -1,7 +1,7 @@
 import { Component, OnInit, OnDestroy, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RespaldosService, ConfiguracionRespaldos, Respaldo } from '../../core/services/respaldos.service';
+import { RespaldosService, ConfiguracionRespaldos, DumpPartInfo, DumpPartsResponse, Respaldo } from '../../core/services/respaldos.service';
 import { UiFeedbackService } from '../../core/services/ui-feedback.service';
 
 @Component({
@@ -67,10 +67,82 @@ import { UiFeedbackService } from '../../core/services/ui-feedback.service';
             <div class="p-5 space-y-4 overflow-y-auto text-xs text-foreground flex-1">
               <div class="p-3.5 bg-blue-50/80 border border-blue-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-blue-950">
                 <div>
-                  <span class="block text-[10px] uppercase font-bold text-blue-700">Archivo descargado:</span>
+                  <span class="block text-[10px] uppercase font-bold text-blue-700">Archivo de respaldo:</span>
                   <strong class="font-mono text-xs break-all">sea_evaluaciones_{{ guiaDumpItem()?.id }}.dump</strong>
                 </div>
                 <span class="px-2.5 py-1 rounded-lg bg-blue-200/80 text-[10px] font-black text-blue-900 shrink-0 self-start sm:self-auto">PostgreSQL Custom Dump</span>
+              </div>
+
+              <!-- Descarga por partes (para backups > 1 GB / Cloudflare) -->
+              <div class="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/50 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 class="font-black text-xs text-indigo-950 flex items-center gap-1.5">
+                      <i class="pi pi-cloud-download text-indigo-600"></i> Descarga del Dump (en partes seguras)
+                    </h4>
+                    @if (partesDump(); as info) {
+                      <p class="text-[11px] text-indigo-800">
+                        Tamaño total: <strong>{{ formatearMb(info.totalBytes) }}</strong> · {{ info.totalParts }} {{ info.totalParts === 1 ? 'archivo' : 'partes' }}
+                      </p>
+                    }
+                  </div>
+                  <div class="flex items-center gap-1.5 text-[11px]">
+                    <span class="font-bold text-indigo-900">Tamaño por parte:</span>
+                    <select
+                      class="px-2 py-1 rounded-lg border border-indigo-300 bg-white text-indigo-950 font-bold text-[11px]"
+                      [value]="partSizeMb()"
+                      (change)="cambiarTamanoParte($event)">
+                      <option value="450">450 MB (Recomendado)</option>
+                      <option value="500">500 MB</option>
+                      <option value="900">900 MB</option>
+                    </select>
+                  </div>
+                </div>
+
+                @if (cargandoPartes()) {
+                  <div class="py-3 text-center text-xs font-bold text-indigo-700"><i class="pi pi-spin pi-spinner mr-1.5"></i>Calculando partes del dump...</div>
+                } @else if (errorPartes()) {
+                  <div class="p-2.5 rounded-lg bg-amber-100 border border-amber-300 text-amber-900 text-[11px] font-bold">{{ errorPartes() }}</div>
+                } @else {
+                  @if (partesDump(); as info) {
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    @for (parte of info.parts; track parte.partNumber) {
+                      <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white border border-indigo-200">
+                        <div class="min-w-0">
+                          <div class="text-xs font-black text-foreground">Parte {{ parte.partNumber }} de {{ info.totalParts }}</div>
+                          <div class="text-[10px] font-mono text-muted-foreground truncate">{{ parte.filename }} · {{ formatearMb(parte.sizeBytes) }}</div>
+                        </div>
+                        <button
+                          type="button"
+                          (click)="descargarParte(parte)"
+                          class="px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold inline-flex items-center gap-1 shrink-0 cursor-pointer">
+                          <i class="pi pi-download text-[10px]"></i>
+                          <span>Descargar</span>
+                        </button>
+                      </div>
+                    }
+                  </div>
+
+                  @if (info.totalParts > 1) {
+                    <div class="pt-2 border-t border-indigo-200 space-y-2">
+                      <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-black text-indigo-950">Paso previo: unir las partes descargadas en la misma carpeta</span>
+                        <button (click)="copiarComando(comandoUnirWindows())" class="text-[10px] font-bold text-indigo-700 hover:underline flex items-center gap-1 cursor-pointer">
+                          <i class="pi pi-copy"></i> Copiar (Windows CMD)
+                        </button>
+                      </div>
+                      <pre class="p-2.5 bg-white border border-indigo-200 rounded-lg font-mono text-[10px] text-foreground overflow-x-auto select-all">{{ comandoUnirWindows() }}</pre>
+                      <div class="flex items-center justify-between">
+                        <span class="text-[10px] font-bold text-indigo-800">Linux / Mac / Git Bash:</span>
+                        <button (click)="copiarComando(comandoUnirUnix())" class="text-[10px] font-bold text-indigo-700 hover:underline flex items-center gap-1 cursor-pointer">
+                          <i class="pi pi-copy"></i> Copiar (Linux/Mac)
+                        </button>
+                      </div>
+                      <pre class="p-2.5 bg-white border border-indigo-200 rounded-lg font-mono text-[10px] text-foreground overflow-x-auto select-all">{{ comandoUnirUnix() }}</pre>
+                    </div>
+                  }
+                  }
+                }
               </div>
 
               <div class="space-y-2">
@@ -168,14 +240,68 @@ export class RespaldosComponent implements OnInit, OnDestroy {
   public verificar(item: Respaldo): void { this.ejecutar(this.service.verificar(item.id), 'Verificación encolada.'); }
   public readonly guiaDumpItem = signal<Respaldo | null>(null);
   public readonly copiadoTexto = signal(false);
+  public readonly partSizeMb = signal<number>(450);
+  public readonly partesDump = signal<DumpPartsResponse | null>(null);
+  public readonly cargandoPartes = signal(false);
+  public readonly errorPartes = signal('');
 
   public abrirGuiaDump(item: Respaldo): void {
     this.guiaDumpItem.set(item);
     this.copiadoTexto.set(false);
+    this.cargarPartesDump(item.id, this.partSizeMb());
   }
   public cerrarGuiaDump(): void {
     this.guiaDumpItem.set(null);
+    this.partesDump.set(null);
+    this.errorPartes.set('');
     this.copiadoTexto.set(false);
+  }
+  public cargarPartesDump(id: string, sizeMb: number): void {
+    this.cargandoPartes.set(true);
+    this.errorPartes.set('');
+    this.service.obtenerPartesDump(id, sizeMb).subscribe({
+      next: info => {
+        this.partesDump.set(info);
+        this.cargandoPartes.set(false);
+      },
+      error: err => {
+        this.partesDump.set(null);
+        this.cargandoPartes.set(false);
+        this.errorPartes.set(err?.error?.message || err?.error?.error || err?.message || 'No se pudo consultar las partes del dump.');
+      }
+    });
+  }
+  public cambiarTamanoParte(event: Event): void {
+    const val = Number((event.target as HTMLSelectElement).value);
+    const size = Number.isFinite(val) && val >= 100 ? val : 450;
+    this.partSizeMb.set(size);
+    const item = this.guiaDumpItem();
+    if (item) {
+      this.cargarPartesDump(item.id, size);
+    }
+  }
+  public descargarParte(parte: DumpPartInfo): void {
+    const item = this.guiaDumpItem();
+    if (!item) return;
+    const a = document.createElement('a');
+    a.href = `/api/backups/${encodeURIComponent(item.id)}/dump/parts/${parte.partNumber}?partSizeMb=${this.partSizeMb()}`;
+    a.download = parte.filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    this.mensaje.set(`Descarga iniciada: ${parte.filename}`);
+  }
+  public formatearMb(bytes: number): string {
+    if (!bytes || bytes <= 0) return '0 MB';
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  public comandoUnirWindows(): string {
+    const id = this.guiaDumpItem()?.id || 'ID';
+    return `copy /b "sea_evaluaciones_${id}.dump.part*" "sea_evaluaciones_${id}.dump"`;
+  }
+  public comandoUnirUnix(): string {
+    const id = this.guiaDumpItem()?.id || 'ID';
+    return `cat "sea_evaluaciones_${id}.dump.part"* > "sea_evaluaciones_${id}.dump"`;
   }
   public comandoLocal(): string {
     const id = this.guiaDumpItem()?.id || 'ID';
@@ -198,13 +324,6 @@ export class RespaldosComponent implements OnInit, OnDestroy {
   public descargarDump(item: Respaldo): void {
     this.error.set('');
     this.mensaje.set('');
-    const a = document.createElement('a');
-    a.href = `/api/backups/${encodeURIComponent(item.id)}/dump`;
-    a.download = `sea_evaluaciones_${item.id}.dump`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    this.mensaje.set(`Descarga iniciada en el navegador: sea_evaluaciones_${item.id}.dump`);
     this.abrirGuiaDump(item);
   }
   public async eliminar(item: Respaldo): Promise<void> {

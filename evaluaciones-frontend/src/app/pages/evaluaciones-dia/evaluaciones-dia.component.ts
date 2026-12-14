@@ -2557,14 +2557,14 @@ interface CampusDisponible extends Campus {
                       </div>
                     </div>
                     <div class="max-h-56 overflow-y-auto divide-y divide-border text-xs">
-                      <div [class]="mostrarSeleccionRezagados() ? 'grid grid-cols-[28px_34px_96px_1fr_76px_104px_110px] gap-2 px-3 py-2 bg-background text-[10px] uppercase tracking-wide font-black text-muted-foreground sticky top-0' : 'grid grid-cols-[34px_96px_1fr_76px_104px_110px] gap-2 px-3 py-2 bg-background text-[10px] uppercase tracking-wide font-black text-muted-foreground sticky top-0'">
+                      <div [class]="mostrarSeleccionRezagados() ? 'grid grid-cols-[28px_34px_92px_1fr_76px_132px_104px] gap-2 px-3 py-2 bg-background text-[10px] uppercase tracking-wide font-black text-muted-foreground sticky top-0' : 'grid grid-cols-[34px_96px_1fr_76px_132px_104px] gap-2 px-3 py-2 bg-background text-[10px] uppercase tracking-wide font-black text-muted-foreground sticky top-0'">
                         @if (mostrarSeleccionRezagados()) {
                           <span>Sel.</span>
                         }
                         <span>N°</span><span>Código</span><span>Estudiante</span><span class="text-center">Variante</span><span class="text-center">Examen</span><span>Observaciones</span>
                       </div>
                     @for (estudiante of preparacion.estudiantes; track estudiante.codigoEstudiante) {
-                      <div [class]="mostrarSeleccionRezagados() ? 'grid grid-cols-[28px_34px_96px_1fr_76px_104px_110px] gap-2 px-3 py-2.5 items-center' : 'grid grid-cols-[34px_96px_1fr_76px_104px_110px] gap-2 px-3 py-2.5 items-center'">
+                      <div [class]="mostrarSeleccionRezagados() ? 'grid grid-cols-[28px_34px_92px_1fr_76px_132px_104px] gap-2 px-3 py-2.5 items-center' : 'grid grid-cols-[34px_96px_1fr_76px_132px_104px] gap-2 px-3 py-2.5 items-center'">
                         @if (mostrarSeleccionRezagados()) {
                           <input
                             type="checkbox"
@@ -3115,6 +3115,19 @@ interface CampusDisponible extends Campus {
                       class="w-3.5 h-3.5 text-indigo-600 rounded border-indigo-300 cursor-pointer" />
                     <span>Permitir calificar cantidad diferente al grupo (parcial / 2da instancia)</span>
                   </label>
+                  <label class="mt-2 flex items-center gap-2 text-xs font-bold text-rose-900 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      [ngModel]="reemplazarCalificacionesPreviasOmr()"
+                      (ngModelChange)="reemplazarCalificacionesPreviasOmr.set($event)"
+                      class="w-3.5 h-3.5 text-rose-600 rounded border-rose-300 cursor-pointer" />
+                    <span>Reemplazar calificaciones OMR previas del grupo (limpiar lecturas anteriores no enviadas al SEA)</span>
+                  </label>
+                  @if (reemplazarCalificacionesPreviasOmr()) {
+                    <div class="mt-2 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-[11px] font-semibold text-rose-900">
+                      <i class="pi pi-exclamation-triangle mr-1"></i>Se eliminarán las notas OMR anteriores pendientes de SEA de este grupo y quedarán únicamente las del PDF seleccionado. No activar cuando se desea sumar rezagados a un grupo ya calificado.
+                    </div>
+                  }
                   @if (archivoOmrSeleccionado()) {
                     <div class="font-mono font-bold text-indigo-700 mt-2"><i class="pi pi-file mr-1"></i>{{ archivoOmrSeleccionado()?.name }}</div>
                   }
@@ -3976,6 +3989,11 @@ interface CampusDisponible extends Campus {
                               <button type="button" (click)="abrirAnulacionExamenEstudiante({ codigo: nota.codigoEstudiante, nombre: nota.estudianteNombreCompleto, anulado: true, calificacionId: nota.id })" class="px-1.5 py-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold cursor-pointer transition-colors shadow-2xs">Restaurar</button>
                             } @else {
                               <button type="button" (click)="abrirAnulacionExamenEstudiante({ codigo: nota.codigoEstudiante, nombre: nota.estudianteNombreCompleto, anulado: false, calificacionId: nota.id })" class="px-1.5 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold cursor-pointer transition-colors shadow-2xs">Anular</button>
+                            }
+                            @if (!nota.sincronizadoSea && !nota.esReprogramado) {
+                              <button type="button" (click)="quitarCalificacionOmrEstudiante(nota)" [disabled]="eliminandoCalificacionOmrCodigo() === nota.codigoEstudiante" class="px-1.5 py-1 rounded bg-white hover:bg-rose-50 text-rose-800 border border-rose-300 text-[10px] font-bold cursor-pointer transition-colors shadow-2xs disabled:opacity-50" title="Eliminar esta lectura OMR errónea y dejar al estudiante sin calificación">
+                                <i class="pi" [class.pi-spin]="eliminandoCalificacionOmrCodigo() === nota.codigoEstudiante" [class.pi-spinner]="eliminandoCalificacionOmrCodigo() === nota.codigoEstudiante" [class.pi-trash]="eliminandoCalificacionOmrCodigo() !== nota.codigoEstudiante"></i> Quitar
+                              </button>
                             }
                           }
                         </div>
@@ -5307,8 +5325,16 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
   public cargandoCarreras = signal<boolean>(false);
   public cargandoCampus = signal<boolean>(false);
 
-  // Rezagados: selección de estudiantes y generación de nuevas variantes (oculto temporalmente en UI)
-  public readonly mostrarSeleccionRezagados = signal<boolean>(false);
+  // Rezagados: selección de estudiantes y generación de nuevas variantes (Examen Final con cartilla ya generado)
+  public readonly mostrarSeleccionRezagados = computed<boolean>(() => {
+    const item = this.evaluacionSeleccionadaCartillas();
+    if (!item || item.modalidad !== 'PRESENCIAL_CARTILLA') return false;
+    if (this.resolverClaveParcial(item.tipo) !== 'FINAL') return false;
+    if (!['Generado', 'Impreso', 'Entregado', 'Devuelto', 'Pendiente de notas', 'Calificado', 'Confirmado'].includes(item.etapa)) {
+      return false;
+    }
+    return this.esAdministradorSistema() || this.esResponsableEvaluaciones() || this.esPersonalEvaluaciones();
+  });
   public estudiantesSeleccionadosRezagados = signal<Set<string>>(new Set());
   public rezagadosCantidadVariantes = signal<number>(1);
   public rezagadosCantidadPreguntas = signal<number>(60);
@@ -5353,7 +5379,7 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
               if (estado?.estado === 'COMPLETADO') {
                 clearInterval(poll);
                 this.generandoVariantesRezagados.set(false);
-                const pdfPath = estado.variantes?.[0]?.archivoPdfPath || estado.mapeos?.[0]?.cuadernilloPdfPath || null;
+                const pdfPath = estado.mapeos?.[0]?.cuadernilloPdfPath || estado.variantes?.[0]?.archivoPdfPath || null;
                 this.pdfRezagadosGeneradoPath.set(pdfPath);
                 this.limpiarSeleccionRezagados();
                 this._mostrarToast(`Nuevas variantes generadas para ${codigos.length} estudiante(s) rezagado(s).`, 'success');
@@ -5636,6 +5662,8 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
   public archivoOmrSeleccionado = signal<File | null>(null);
   public impresoraCalificacionOmr = signal<string>('');
   public permitirCantidadDiferenteOmr = signal<boolean>(false);
+  public reemplazarCalificacionesPreviasOmr = signal<boolean>(false);
+  public eliminandoCalificacionOmrCodigo = signal<string | null>(null);
   public procesandoCalificacionOmr = signal<boolean>(false);
   public guardandoCalificacionOmr = signal<boolean>(false);
   public resultadoCalificacionOmr = signal<OmrJobResponse | null>(null);
@@ -6642,6 +6670,10 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
 
   public abrirGestionCartillas(item: EvaluacionItemUI): void {
     if (!this.puedeGestionarCartillas(item)) return;
+    this.limpiarSeleccionRezagados();
+    this.pdfRezagadosGeneradoPath.set(null);
+    this.rezagadosCantidadVariantes.set(1);
+    this.rezagadosCantidadPreguntas.set(60);
     this.evaluacionSeleccionadaCartillas.set(item);
     this.loteCartillasActual.set(null);
     this.cargandoCartillas.set(true);
@@ -6660,6 +6692,8 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
   }
 
   public cerrarGestionCartillas(): void {
+    this.limpiarSeleccionRezagados();
+    this.pdfRezagadosGeneradoPath.set(null);
     this.evaluacionSeleccionadaCartillas.set(null);
     this.loteCartillasActual.set(null);
   }
@@ -7689,6 +7723,7 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
     this.archivoOmrSeleccionado.set(null);
     this.impresoraCalificacionOmr.set('');
     this.permitirCantidadDiferenteOmr.set(false);
+    this.reemplazarCalificacionesPreviasOmr.set(false);
     this.resultadoCalificacionOmr.set(null);
     this.edicionesOmr.set({});
     this.edicionesRespuestasOmr.set({});
@@ -7731,6 +7766,7 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
     this.archivoOmrSeleccionado.set(null);
     this.impresoraCalificacionOmr.set('');
     this.permitirCantidadDiferenteOmr.set(false);
+    this.reemplazarCalificacionesPreviasOmr.set(false);
     this.resultadoCalificacionOmr.set(null);
     this.edicionesOmr.set({});
     this.edicionesRespuestasOmr.set({});
@@ -7908,9 +7944,13 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
       item.id,
       archivo,
       this.impresoraCalificacionOmr(),
-      this.permitirCantidadDiferenteOmr()
+      this.permitirCantidadDiferenteOmr(),
+      this.reemplazarCalificacionesPreviasOmr()
     ).subscribe({
-      next: aceptado => this._esperarResultadoCalificacionOmr(aceptado.jobId),
+      next: aceptado => {
+        this.reemplazarCalificacionesPreviasOmr.set(false);
+        this._esperarResultadoCalificacionOmr(aceptado.jobId);
+      },
       error: err => {
         this._detenerProgresoCalificacionOmr();
         this.procesandoCalificacionOmr.set(false);
@@ -8780,6 +8820,34 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
   // --- ANULACIÓN INDIVIDUAL DE EXAMEN DE ESTUDIANTE ---
   public puedeAnularExamenEstudiante(): boolean {
     return (this.esAdministradorSistema() || this.esResponsableEvaluaciones() || this.esPersonalEvaluaciones());
+  }
+
+  public async quitarCalificacionOmrEstudiante(nota: CalificacionOmrResponse): Promise<void> {
+    const item = this.evaluacionSeleccionadaNotas();
+    if (!item || !nota.codigoEstudiante || this.eliminandoCalificacionOmrCodigo()) return;
+
+    const confirmar = await this._feedback.confirmar(
+      `¿Está seguro de eliminar la lectura OMR de ${nota.codigoEstudiante} (${nota.estudianteNombreCompleto || 'Estudiante'})? El estudiante volverá a quedar como SIN NOTA / AUSENTE.`,
+      'Quitar calificación OMR errónea',
+      'warning',
+      'Quitar calificación'
+    );
+    if (!confirmar) return;
+
+    this.eliminandoCalificacionOmrCodigo.set(nota.codigoEstudiante);
+    this._omrService.eliminarCalificacionEstudiante(item.id, nota.codigoEstudiante).subscribe({
+      next: () => {
+        this.eliminandoCalificacionOmrCodigo.set(null);
+        this._mostrarToast(`Calificación eliminada para ${nota.codigoEstudiante}. Quedó sin nota registrada.`);
+        this._omrService.listarCalificaciones(item.id).subscribe({
+          next: notas => this.notasOmr.set(notas)
+        });
+      },
+      error: err => {
+        this.eliminandoCalificacionOmrCodigo.set(null);
+        this._mostrarToast(err?.error?.message || err?.error?.error || 'No se pudo quitar la calificación OMR.', 'error');
+      }
+    });
   }
 
   public abrirAnulacionExamenEstudiante(estudiante: { codigo: string; nombre?: string; anulado: boolean; pagina?: number; calificacionId?: number }): void {

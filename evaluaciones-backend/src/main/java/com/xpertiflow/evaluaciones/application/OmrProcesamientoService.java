@@ -90,27 +90,41 @@ public class OmrProcesamientoService {
     private final Map<String, JsonNode> resultados = new ConcurrentHashMap<>();
 
     public JsonNode solicitar(String rolExamenId, MultipartFile archivo) {
-        return solicitar(rolExamenId, archivo, "CALIFICACION", null, false);
+        return solicitar(rolExamenId, archivo, "CALIFICACION", null, false, false, null, null);
     }
 
     public JsonNode solicitar(String rolExamenId, MultipartFile archivo, String impresora) {
-        return solicitar(rolExamenId, archivo, "CALIFICACION", impresora, false);
+        return solicitar(rolExamenId, archivo, "CALIFICACION", impresora, false, false, null, null);
     }
 
     public JsonNode solicitar(String rolExamenId, MultipartFile archivo, String impresora, boolean permitirCantidadDiferente) {
-        return solicitar(rolExamenId, archivo, "CALIFICACION", impresora, permitirCantidadDiferente);
+        return solicitar(rolExamenId, archivo, "CALIFICACION", impresora, permitirCantidadDiferente, false, null, null);
+    }
+
+    public JsonNode solicitar(String rolExamenId,
+                              MultipartFile archivo,
+                              String impresora,
+                              boolean permitirCantidadDiferente,
+                              boolean reemplazarPrevias,
+                              Authentication authentication,
+                              String ipOrigen) {
+        return solicitar(rolExamenId, archivo, "CALIFICACION", impresora, permitirCantidadDiferente,
+                reemplazarPrevias, authentication, ipOrigen);
     }
 
     public JsonNode solicitarLecturaConciliacion(String rolExamenId, MultipartFile archivo) {
-        return solicitar(rolExamenId, archivo, "LECTURA_CONCILIACION", null, false);
+        return solicitar(rolExamenId, archivo, "LECTURA_CONCILIACION", null, false, false, null, null);
     }
 
     public JsonNode solicitarLecturaConciliacion(String rolExamenId, MultipartFile archivo, String impresora) {
-        return solicitar(rolExamenId, archivo, "LECTURA_CONCILIACION", impresora, false);
+        return solicitar(rolExamenId, archivo, "LECTURA_CONCILIACION", impresora, false, false, null, null);
     }
 
     private JsonNode solicitar(String rolExamenId, MultipartFile archivo, String modo, String impresora,
-                               boolean permitirCantidadDiferente) {
+                               boolean permitirCantidadDiferente,
+                               boolean reemplazarPrevias,
+                               Authentication authentication,
+                               String ipOrigen) {
         if (archivo == null || archivo.isEmpty()) {
             throw new IllegalArgumentException("Debe seleccionar un PDF o imagen escaneada.");
         }
@@ -124,6 +138,11 @@ public class OmrProcesamientoService {
             archivo.transferTo(destino);
             RolExamen rol = rolExamenRepository.findById(rolExamenId)
                     .orElseThrow(() -> new IllegalArgumentException("Rol de examen no encontrado: " + rolExamenId));
+
+            if (reemplazarPrevias && "CALIFICACION".equals(modo)) {
+                limpiarCalificacionesPreviasNoSincronizadas(rol, authentication, ipOrigen);
+            }
+
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("jobId", jobId);
             payload.put("rolExamenId", rolExamenId);
@@ -878,6 +897,71 @@ public class OmrProcesamientoService {
         }
 
         return mapearCalificacion(calificacion);
+    }
+
+    private void limpiarCalificacionesPreviasNoSincronizadas(RolExamen rol,
+                                                             Authentication authentication,
+                                                             String ipOrigen) {
+        List<CalificacionOmr> previas = calificacionRepository.findByRolExamenIdOrderByCodigoEstudianteAsc(rol.getId());
+        List<CalificacionOmr> eliminables = previas.stream()
+                .filter(c -> !Boolean.TRUE.equals(c.getSincronizadoSea()))
+                .filter(c -> !Boolean.TRUE.equals(c.getEsReprogramado()))
+                .toList();
+        if (eliminables.isEmpty()) {
+            return;
+        }
+        int conservadas = previas.size() - eliminables.size();
+        calificacionRepository.deleteAllInBatch(eliminables);
+        String usuario = usuarioValido(authentication == null ? null : authentication.getName());
+        try {
+            Map<String, Object> detalles = new LinkedHashMap<>();
+            detalles.put("accion", "LIMPIEZA_LOTE_OMR_PREVIO");
+            detalles.put("eliminadasNoSincronizadas", eliminables.size());
+            detalles.put("conservadasSincronizadasOReprogramadas", conservadas);
+            detalles.put("fecha", LocalDateTime.now().toString());
+            auditoriaRepository.save(AuditoriaEvaluacion.builder()
+                    .rolExamen(rol)
+                    .etapaOrigen(rol.getEstadoFlujo() != null ? rol.getEstadoFlujo().getValor() : "CALIFICADO")
+                    .etapaDestino(rol.getEstadoFlujo() != null ? rol.getEstadoFlujo().getValor() : "CALIFICADO")
+                    .accion("LIMPIEZA_LOTE_OMR_PREVIO")
+                    .usuario(usuario)
+                    .ipOrigen(ipOrigen == null || ipOrigen.isBlank() ? "127.0.0.1" : recortarIp(ipOrigen))
+                    .detallesJson(objectMapper.writeValueAsString(detalles))
+                    .build());
+        } catch (IOException e) {
+            log.error("Error al registrar auditoría de limpieza previa de lote OMR", e);
+        }
+    }
+
+    @Transactional
+    public void eliminarCalificacionEstudiante(String rolExamenId,
+                                               String codigoEstudiante,
+                                               Authentication authentication,
+                                               String ipOrigen) {
+        validarRolAnulacionExamen(authentication);
+        RolExamen rol = rolExamenRepository.findById(rolExamenId)
+                .orElseThrow(() -> new IllegalArgumentException("Rol de examen no encontrado: " + rolExamenId));
+        String codigo = texto(codigoEstudiante);
+        if (codigo.isBlank()) {
+            throw new IllegalArgumentException("El código del estudiante es obligatorio.");
+        }
+        CalificacionOmr calificacion = calificacionRepository
+                .findByRolExamenIdAndCodigoEstudiante(rolExamenId, codigo)
+                .orElseThrow(() -> new IllegalArgumentException("No existe una calificación registrada para el código " + codigo + "."));
+        if (Boolean.TRUE.equals(calificacion.getSincronizadoSea())) {
+            throw new IllegalStateException("No se puede quitar una calificación que ya fue sincronizada con el SEA.");
+        }
+        if (Boolean.TRUE.equals(calificacion.getEsReprogramado())) {
+            throw new IllegalStateException("Para una calificación registrada por reprogramación utilice la opción Revertir reprogramación.");
+        }
+        String nombre = calificacion.getEstudianteNombreCompleto();
+        String variante = calificacion.getLetraVariante();
+        BigDecimal notaPrevia = calificacion.getNotaSobre100();
+        calificacionRepository.delete(calificacion);
+
+        registrarAuditoriaAnulacion(rol, "CALIFICACION_OMR_ELIMINADA", authentication, ipOrigen,
+                variante, null,
+                "Calificación OMR eliminada para estudiante " + codigo + " (" + nombre + "), nota previa sobre 100: " + notaPrevia);
     }
 
     @Transactional

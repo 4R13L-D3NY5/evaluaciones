@@ -65,4 +65,24 @@ public class RespaldosController {
         }
         return builder.body(resource);
     }
+
+    @GetMapping("/{id}/dump/parts")
+    public ResponseEntity<com.xpertiflow.evaluaciones.api.dto.backup.DumpPartsResponseDto> obtenerPartesDump(
+            @PathVariable String id,
+            @RequestParam(defaultValue = "500") int partSizeMb) {
+        return ResponseEntity.ok(service.obtenerPartesDump(id, partSizeMb));
+    }
+
+    @GetMapping(value = "/{id}/dump/parts/{partNumber}", produces = MediaType.APPLICATION_OCTET_STREAM_VALUE)
+    public ResponseEntity<Resource> descargarParteDump(
+            @PathVariable String id,
+            @PathVariable int partNumber,
+            @RequestParam(defaultValue = "500") int partSizeMb) {
+        RespaldosService.PartResource parte = service.descargarParteDump(id, partNumber, partSizeMb);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + parte.filename() + "\"")
+                .header(HttpHeaders.CACHE_CONTROL, "no-store, no-transform")
+                .contentLength(parte.sizeBytes())
+                .body(parte.resource());
+    }
 }

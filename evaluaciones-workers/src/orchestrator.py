@@ -229,25 +229,31 @@ def procesar_job(payload: dict[str, Any]) -> dict[str, Any]:
     # La aleatoriedad se conserva dentro de _asignar_variantes_aleatorias.
     estudiantes = ordenar_estudiantes(estudiantes)
 
-    # El ratio orienta cuántas variantes se preparan. Cuando la división no es
-    # exacta se redondea al número de variantes más razonable y luego se
-    # reparte la nómina con diferencia máxima de un estudiante.
-    cantidad_requerida = max(1, int(len(estudiantes) / max(ratio, 1) + 0.5))
-    if len(estudiantes) > ratio and cantidad_requerida == 1:
-        cantidad_requerida = 2
+    modo_rezagados = bool(payload.get("modoRezagados", False))
     letras_catalogo = _catalogo_variantes(MAX_VARIANTES)
-    if not variantes_letras:
-        variantes_letras = letras_catalogo[:cantidad_requerida]
-    else:
+    if modo_rezagados and variantes_letras:
         variantes_letras = [letra for letra in variantes_letras if letra in letras_catalogo]
-        variantes_letras = variantes_letras[:max(cantidad_requerida, 1)]
-        # El cliente puede ser antiguo y enviar solamente A-E. Completar el
-        # catálogo evita rechazar ratio 1 cuando hay más de cinco estudiantes.
-        for letra in letras_catalogo:
-            if len(variantes_letras) >= cantidad_requerida:
-                break
-            if letra not in variantes_letras:
-                variantes_letras.append(letra)
+        cantidad_requerida = max(1, min(len(variantes_letras), len(estudiantes)))
+        variantes_letras = variantes_letras[:cantidad_requerida]
+    else:
+        # El ratio orienta cuántas variantes se preparan. Cuando la división no es
+        # exacta se redondea al número de variantes más razonable y luego se
+        # reparte la nómina con diferencia máxima de un estudiante.
+        cantidad_requerida = max(1, int(len(estudiantes) / max(ratio, 1) + 0.5))
+        if len(estudiantes) > ratio and cantidad_requerida == 1:
+            cantidad_requerida = 2
+        if not variantes_letras:
+            variantes_letras = letras_catalogo[:cantidad_requerida]
+        else:
+            variantes_letras = [letra for letra in variantes_letras if letra in letras_catalogo]
+            variantes_letras = variantes_letras[:max(cantidad_requerida, 1)]
+            # El cliente puede ser antiguo y enviar solamente A-E. Completar el
+            # catálogo evita rechazar ratio 1 cuando hay más de cinco estudiantes.
+            for letra in letras_catalogo:
+                if len(variantes_letras) >= cantidad_requerida:
+                    break
+                if letra not in variantes_letras:
+                    variantes_letras.append(letra)
     if not variantes_letras:
         raise ValueError("No se definieron variantes válidas para generar el examen")
     if len(variantes_letras) < cantidad_requerida:
