@@ -768,8 +768,25 @@ def _persistir_calificacion(
                     WHERE rol_examen_id = %s AND codigo_estudiante = %s""",
                 (rol_examen_id, lectura["codigoEstudiante"]),
             )
-            es_rezagado = bool(mapeo.get("es_rezagado", False))
-            reprogramado_por = (mapeo.get("rezagado_generado_por") or "OMR_VISION_ENGINE_V1") if es_rezagado else None
+            cursor.execute(
+                """SELECT p.id, p.fecha_reprogramada, p.programado_por
+                     FROM sea_reprogramaciones_estudiantes e
+                     JOIN sea_reprogramaciones_programadas p ON p.id = e.reprogramacion_id
+                    WHERE p.rol_examen_id = %s
+                      AND TRIM(e.codigo_estudiante) = %s
+                      AND p.estado IN ('PROGRAMADO', 'GENERADO')
+                    ORDER BY p.fecha_reprogramada DESC, p.id DESC
+                    LIMIT 1""",
+                (rol_examen_id, str(lectura["codigoEstudiante"]).strip()),
+            )
+            agenda_activa = cursor.fetchone()
+            es_rezagado = bool(mapeo.get("es_rezagado", False)) or (agenda_activa is not None)
+            fecha_reprog_agenda = agenda_activa[1] if agenda_activa else None
+            reprogramado_por = (
+                (mapeo.get("rezagado_generado_por") or (agenda_activa[2] if agenda_activa else None) or "OMR_VISION_ENGINE_V1")
+                if es_rezagado
+                else None
+            )
             motivo_reprog = "Examen escrito reprogramado (OMR)" if es_rezagado else None
             cursor.execute(
                 """INSERT INTO sea_calificaciones_omr
@@ -780,13 +797,37 @@ def _persistir_calificacion(
                      procesado_por, es_reprogramado, fecha_examen_reprogramado,
                      motivo_reprogramacion, reprogramado_por, fecha_reprogramacion)
                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                           %s, CASE WHEN %s THEN CURRENT_DATE ELSE NULL END,
+                           %s, CASE WHEN %s THEN COALESCE(%s, CURRENT_DATE) ELSE NULL END,
                            %s, %s, CASE WHEN %s THEN CURRENT_TIMESTAMP ELSE NULL END)""",
                 (rol_examen_id, lectura["codigoEstudiante"], mapeo["nombre"], mapeo["variante"],
                  total, aciertos, fallos, blancos, dobles, round(aciertos * 60 / total, 2) if total else 0,
                  nota100, "APROBADO" if nota100 >= 51 else "REPROBADO", json.dumps(respuestas),
                  archivo_escaneado_path, "OMR_VISION_ENGINE_V1",
-                 es_rezagado, es_rezagado, motivo_reprog, reprogramado_por, es_rezagado),
+                 es_rezagado, es_rezagado, fecha_reprog_agenda, motivo_reprog, reprogramado_por, es_rezagado),
+            )
+            cursor.execute(
+                """UPDATE sea_reprogramaciones_estudiantes e
+                      SET estado_individual = 'CALIFICADO'
+                     FROM sea_reprogramaciones_programadas p
+                    WHERE p.id = e.reprogramacion_id
+                      AND p.rol_examen_id = %s
+                      AND TRIM(e.codigo_estudiante) = %s
+                      AND p.estado IN ('PROGRAMADO', 'GENERADO')""",
+                (rol_examen_id, str(lectura["codigoEstudiante"]).strip()),
+            )
+            cursor.execute(
+                """UPDATE sea_reprogramaciones_programadas p
+                      SET estado = 'CALIFICADO',
+                          actualizado_en = CURRENT_TIMESTAMP
+                    WHERE p.rol_examen_id = %s
+                      AND p.estado IN ('PROGRAMADO', 'GENERADO')
+                      AND NOT EXISTS (
+                          SELECT 1
+                            FROM sea_reprogramaciones_estudiantes e
+                           WHERE e.reprogramacion_id = p.id
+                             AND e.estado_individual <> 'CALIFICADO'
+                      )""",
+                (rol_examen_id,),
             )
         conexion.commit()
     finally:

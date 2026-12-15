@@ -58,6 +58,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.List;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -95,6 +96,7 @@ public class GeneracionTypstService {
     private final CalificacionOmrRepository calificacionOmrRepository;
     private final AuditoriaEvaluacionRepository auditoriaEvaluacionRepository;
     private final OmrProcesamientoService omrProcesamientoService;
+    private final com.xpertiflow.evaluaciones.application.ReprogramacionAgendaSyncService reprogramacionAgendaSyncService;
 
     private final Map<String, GeneracionTypstResultadoDto> estados = new ConcurrentHashMap<>();
     private static final Set<EstadoFlujo> ESTADOS_CON_DOCUMENTO = Set.of(
@@ -1128,6 +1130,7 @@ public class GeneracionTypstService {
                 : "SISTEMA";
         LocalDateTime ahoraRezagado = LocalDateTime.now();
 
+        Set<String> codigosRezagadosGenerados = new HashSet<>();
         List<MapeoResultadoDto> mapeosDto = resultado.getMapeos() != null ? resultado.getMapeos() : List.of();
         for (MapeoResultadoDto dto : mapeosDto) {
             if (dto.getCodigoEstudiante() == null || dto.getCodigoEstudiante().isBlank()
@@ -1162,6 +1165,7 @@ public class GeneracionTypstService {
                 mapeo.setFechaGeneracionRezagado(ahoraRezagado);
                 mapeo.setRezagadoGeneradoPor(rezagadoUsuario);
                 mapeo.setJobRezagadoId(resultado.getJobId());
+                codigosRezagadosGenerados.add(dto.getCodigoEstudiante().trim());
             }
 
             StudentItemDto gwEst = gatewayStudentsMap.get(dto.getCodigoEstudiante().trim());
@@ -1171,6 +1175,10 @@ public class GeneracionTypstService {
             }
 
             mapeoRepository.save(mapeo);
+        }
+
+        if (esTandaRezagadoFinal && reprogramacionAgendaSyncService != null && !codigosRezagadosGenerados.isEmpty()) {
+            reprogramacionAgendaSyncService.marcarComoGeneradas(rolExamenId, codigosRezagadosGenerados, resultado.getJobId());
         }
 
         // 4. Actualizar contadores del rol

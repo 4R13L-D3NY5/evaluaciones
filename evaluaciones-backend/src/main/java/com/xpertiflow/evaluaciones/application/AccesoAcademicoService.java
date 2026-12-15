@@ -18,7 +18,9 @@ import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.LinkedHashSet;
@@ -89,6 +91,42 @@ public class AccesoAcademicoService {
                                 && coincide(asignacion.getSedeCodigo(), sedeCodigo)
                                 && coincideCampus(asignacion, campus)))
                 .toList();
+    }
+
+    /**
+     * Fallback when the external SEA schedules/campuses endpoint is temporarily unavailable.
+     * Builds the allowed campus list directly from local sea_usuario_campus assignments.
+     */
+    public List<CampusDto> obtenerCampusAsignadosFallback(String sedeCodigo,
+                                                          String branchOfficeId,
+                                                          Authentication authentication) {
+        if (!estaAutenticado(authentication)) {
+            return List.of();
+        }
+        UsuarioSistema usuario = usuarioAutenticado(authentication);
+        if (usuario == null || !usuario.isActivo() || !puedeConsultarSede(sedeCodigo, authentication)) {
+            return List.of();
+        }
+        Map<String, CampusDto> unicos = new LinkedHashMap<>();
+        for (AlcanceCampus asignacion : usuario.getCampuses()) {
+            if (!asignacion.isHabilitado() || !coincide(asignacion.getSedeCodigo(), sedeCodigo)) {
+                continue;
+            }
+            CampusDto dto = new CampusDto();
+            dto.setCampusId(asignacion.getCampusId());
+            dto.setCode(asignacion.getCampusCodigo());
+            dto.setName(asignacion.getCampusNombre() != null && !asignacion.getCampusNombre().isBlank()
+                    ? asignacion.getCampusNombre().trim()
+                    : (asignacion.getCampusCodigo() != null ? asignacion.getCampusCodigo().trim() : asignacion.getCampusId()));
+            dto.setBranchOfficeId(branchOfficeId);
+            String key = dto.getCampusId() != null && !dto.getCampusId().isBlank()
+                    ? dto.getCampusId().trim().toLowerCase()
+                    : normalizar(dto.getName());
+            if (!key.isBlank()) {
+                unicos.putIfAbsent(key, dto);
+            }
+        }
+        return List.copyOf(unicos.values());
     }
 
     public List<CareerDto> filtrarCarrerasParaUsuario(List<CareerDto> carreras,
@@ -308,6 +346,24 @@ public class AccesoAcademicoService {
                 .map(r -> r.getTipoParcial() == com.xpertiflow.evaluaciones.domain.enums.TipoParcial.SEGUNDA_INSTANCIA)
                 .orElse(false);
         if (!puedeModificarRolesExamenInterno(authentication, esSegundaInstancia)) {
+            return false;
+        }
+        return puedeAccederRol(rolExamenId, authentication);
+    }
+
+    /**
+     * Allows Career Directors (within their assigned campus/career) and Evaluation Administrators
+     * to schedule makeup exam dates/students even after regular role editing is locked.
+     */
+    public boolean puedeProgramarReprogramacion(String rolExamenId, Authentication authentication) {
+        if (authentication == null || !authentication.isAuthenticated() || rolExamenId == null || rolExamenId.isBlank()) {
+            return false;
+        }
+        if (tieneRol(authentication, "ADMINISTRADOR_SISTEMA")
+                || tieneRol(authentication, "RESPONSABLE_EVALUACIONES")) {
+            return rolExamenRepository.existsById(rolExamenId);
+        }
+        if (!tieneRol(authentication, "DIRECTOR_CARRERA")) {
             return false;
         }
         return puedeAccederRol(rolExamenId, authentication);

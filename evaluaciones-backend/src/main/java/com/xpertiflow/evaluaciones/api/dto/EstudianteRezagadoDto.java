@@ -28,4 +28,7 @@ public class EstudianteRezagadoDto {
     private String estadoCalificacion; // APROBADO | REPROBADO | ANULADO | PENDIENTE
     private Boolean sincronizadoSea;
     private String cuadernilloPdfPath;
+    private LocalDate fechaProgramada;
+    private String horarioProgramado;
+    private String estadoAgenda;
 }

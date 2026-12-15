@@ -87,6 +87,7 @@ public class OmrProcesamientoService {
     private final BancoCifradoService cifradoService;
     private final PatronOmrPdfService patronOmrPdfService;
     private final PoliticaTiempoEvaluacionesService politicaTiempoEvaluacionesService;
+    private final ReprogramacionAgendaSyncService reprogramacionAgendaSyncService;
     private final Map<String, JsonNode> resultados = new ConcurrentHashMap<>();
 
     public JsonNode solicitar(String rolExamenId, MultipartFile archivo) {
@@ -1052,6 +1053,10 @@ public class OmrProcesamientoService {
 
         CalificacionOmr guardada = calificacionRepository.save(calificacion);
 
+        if (reprogramacionAgendaSyncService != null) {
+            reprogramacionAgendaSyncService.marcarEstudianteCalificado(rolExamenId, codigo);
+        }
+
         // Auditoría formal
         try {
             Map<String, Object> auditoriaData = new LinkedHashMap<>();
@@ -1138,6 +1143,10 @@ public class OmrProcesamientoService {
         }
 
         CalificacionOmr guardada = calificacionRepository.save(calificacion);
+
+        if (reprogramacionAgendaSyncService != null) {
+            reprogramacionAgendaSyncService.marcarEstudianteCalificado(rolExamenId, codigo);
+        }
 
         try {
             Map<String, Object> auditoriaData = new LinkedHashMap<>();
@@ -1571,6 +1580,10 @@ public class OmrProcesamientoService {
         String usuario = authentication != null ? authentication.getName() : request.getUsuario();
         calificacion.setProcesadoPor(usuarioValido(usuario) + (Boolean.TRUE.equals(request.getExamenAnulado()) ? "_ANULACION_EXAMEN" : "_AJUSTE_OMR"));
         CalificacionOmr guardada = calificacionRepository.save(calificacion);
+
+        if (reprogramacionAgendaSyncService != null) {
+            reprogramacionAgendaSyncService.marcarEstudianteCalificado(rolExamenId, codigo);
+        }
         if (request.isAjusteManual() || Boolean.TRUE.equals(request.getExamenAnulado())) {
             Map<String, String> respuestasOriginales = request.getRespuestasOriginales() == null
                     ? respuestasPrevias

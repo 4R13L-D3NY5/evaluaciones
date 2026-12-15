@@ -51,6 +51,10 @@ export interface RolExamenPersistedItem {
   mapeoEstudiantes?: MapeoEstudianteExamen[];
   cantidadRezagados?: number;
   tieneRezagados?: boolean;
+  cantidadReprogramadosAgendados?: number;
+  proximaFechaReprogramada?: string;
+  proximoHorarioReprogramado?: string;
+  reprogramacionesAgendadas?: any[];
 }
 
 export interface BancoPreguntasPersisted {

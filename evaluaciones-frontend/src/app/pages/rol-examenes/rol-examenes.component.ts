@@ -20,6 +20,7 @@ import { UiFeedbackService } from '../../core/services/ui-feedback.service';
 import { catchError, firstValueFrom, forkJoin, from, map, mergeMap, of, toArray } from 'rxjs';
 import { SolicitudModificacionService } from '../../core/services/solicitud-modificacion.service';
 import { SolicitudModificacionResponse } from '../../core/models/solicitud-modificacion.models';
+import { AgendarReprogramacionModalComponent } from '../../shared/components/agendar-reprogramacion-modal/agendar-reprogramacion-modal.component';
 
 export type RolExamenItem = RolExamenPersistedItem;
 
@@ -54,7 +55,7 @@ interface InstanciaImportacionItem {
 @Component({
   selector: 'sea-rol-examenes',
   standalone: true,
-  imports: [CommonModule, FormsModule, SearchableSelectComponent],
+  imports: [CommonModule, FormsModule, SearchableSelectComponent, AgendarReprogramacionModalComponent],
   template: `
     <div class="space-y-6">
       
@@ -415,6 +416,16 @@ interface InstanciaImportacionItem {
                           <span>{{ row.cantidadRezagados || 1 }} {{ (row.cantidadRezagados || 1) === 1 ? 'Reprogramado' : 'Reprogramados' }}</span>
                         </button>
                       }
+                      @if ((row.cantidadReprogramadosAgendados || 0) > 0) {
+                        <button
+                          type="button"
+                          (click)="abrirModalAgendarReprogramacion(row)"
+                          class="mt-1 ml-1 inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-50 hover:bg-sky-100 px-2 py-0.5 text-[9px] font-black uppercase text-sky-900 cursor-pointer transition-colors"
+                          title="Ver o editar convocatoria reprogramada agendada">
+                          <i class="pi pi-calendar-clock text-[9px] text-sky-700"></i>
+                          <span>Agenda: {{ row.proximaFechaReprogramada }} ({{ row.cantidadReprogramadosAgendados }})</span>
+                        </button>
+                      }
                     </td>
 
                     <!-- Semestre Badge Cuadrado Teal -->
@@ -539,6 +550,17 @@ interface InstanciaImportacionItem {
                           </button>
                         }
 
+                        @if (puedeAgendarReprogramacion(row)) {
+                          <button
+                            type="button"
+                            (click)="abrirModalAgendarReprogramacion(row)"
+                            title="Agendar fecha, hora y estudiantes para examen reprogramado"
+                            class="text-amber-800 hover:bg-amber-100 border border-amber-300 bg-amber-50 px-2 py-1 rounded-lg transition-colors cursor-pointer text-xs inline-flex items-center gap-1">
+                            <i class="pi pi-calendar-clock text-xs text-amber-700"></i>
+                            <span class="text-[10px] font-bold">Agendar Reprog.</span>
+                          </button>
+                        }
+
                         @if (puedeVerBotonEditar(row)) {
                           <button 
                             (click)="abrirModalEditar(row)"
@@ -555,7 +577,7 @@ interface InstanciaImportacionItem {
                             class="text-rose-600 hover:bg-rose-50 p-1.5 rounded-lg transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed">
                             <i class="pi pi-trash text-xs"></i>
                           </button>
-                        } @else if (!puedeSolicitarModificacion(row) && !tieneSolicitudPendiente(row)) {
+                        } @else if (!puedeSolicitarModificacion(row) && !tieneSolicitudPendiente(row) && !puedeAgendarReprogramacion(row)) {
                           <span class="text-[10px] font-bold text-muted-foreground/60 italic px-1">Solo lectura</span>
                         }
                       </div>
@@ -1551,6 +1573,8 @@ interface InstanciaImportacionItem {
                             <td class="p-2.5 text-center">
                               @if (est.origen === 'ESCRITO_REZAGADO') {
                                 <span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-amber-100 text-amber-900 border border-amber-300">Escrito OMR</span>
+                              } @else if (est.origen === 'AGENDADO_DIRECCION') {
+                                <span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-sky-100 text-sky-900 border border-sky-300">Agendado Dir.</span>
                               } @else {
                                 <span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-blue-100 text-blue-900 border border-blue-300">Oral Reprog.</span>
                               }
@@ -1563,7 +1587,7 @@ interface InstanciaImportacionItem {
                               }
                             </td>
                             <td class="p-2.5 text-[11px] text-muted-foreground">
-                              <div>{{ est.fechaExamenReprogramado || (est.fechaGeneracionRezagado ? est.fechaGeneracionRezagado.substring(0, 16).replace('T', ' ') : '—') }}</div>
+                              <div>{{ est.fechaProgramada ? (est.fechaProgramada + (est.horarioProgramado ? ' · ' + est.horarioProgramado : '')) : (est.fechaExamenReprogramado || (est.fechaGeneracionRezagado ? est.fechaGeneracionRezagado.substring(0, 16).replace('T', ' ') : '—')) }}</div>
                               @if (est.generadoPor) {
                                 <div class="text-[10px] font-mono">Por: {{ est.generadoPor }}</div>
                               }
@@ -1576,6 +1600,8 @@ interface InstanciaImportacionItem {
                                 <span class="px-2 py-0.5 rounded text-[9px] font-black"
                                       [class.bg-emerald-100]="est.estadoCalificacion === 'APROBADO'"
                                       [class.text-emerald-800]="est.estadoCalificacion === 'APROBADO'"
+                                      [class.bg-sky-100]="est.estadoCalificacion === 'AGENDADO'"
+                                      [class.text-sky-800]="est.estadoCalificacion === 'AGENDADO'"
                                       [class.bg-amber-100]="est.estadoCalificacion === 'REPROBADO' || est.estadoCalificacion === 'PENDIENTE'"
                                       [class.text-amber-800]="est.estadoCalificacion === 'REPROBADO' || est.estadoCalificacion === 'PENDIENTE'"
                                       [class.bg-rose-100]="est.estadoCalificacion === 'ANULADO'"
@@ -1603,6 +1629,20 @@ interface InstanciaImportacionItem {
           </div>
         </div>
       }
+
+      <!-- MODAL: AGENDAR EXAMEN REPROGRAMADO (DIRECTOR DE CARRERA) -->
+      <app-agendar-reprogramacion-modal
+        [visible]="dialogAgendarReprogramacion()"
+        [rolExamenId]="examenParaAgendarReprogramacion()?.id || ''"
+        [materiaCodigo]="examenParaAgendarReprogramacion()?.codigo || ''"
+        [materiaNombre]="examenParaAgendarReprogramacion()?.materia || ''"
+        [grupo]="examenParaAgendarReprogramacion()?.grupo || ''"
+        [tipoParcial]="examenParaAgendarReprogramacion()?.tipo || ''"
+        [fechaOriginal]="examenParaAgendarReprogramacion()?.fecha || ''"
+        [puedeEditarAgenda]="esDirectorCarrera() || esAdministrador() || esResponsable()"
+        [puedeEditarFechaHora]="esAdministrador()"
+        (closed)="cerrarModalAgendarReprogramacion()"
+        (changed)="alCambiarAgendaReprogramacion()" />
 
       <!-- Toast Notificación -->
       @if (toastMessage()) {
@@ -1796,6 +1836,8 @@ export class RolExamenesComponent implements OnInit {
   public examenSeleccionadoRezagados = signal<RolExamenItem | null>(null);
   public estudiantesRezagadosDetalle = signal<EstudianteRezagadoDto[]>([]);
   public cargandoDetalleRezagados = signal<boolean>(false);
+  public dialogAgendarReprogramacion = signal<boolean>(false);
+  public examenParaAgendarReprogramacion = signal<RolExamenItem | null>(null);
 
   public toastMessage = signal<string | null>(null);
 
@@ -3594,8 +3636,37 @@ export class RolExamenesComponent implements OnInit {
       fechaValidacion: rol.fechaValidacion,
       estudiantesInscritosCount: rol.estudiantesInscritosCount,
       cantidadRezagados: rol.cantidadRezagados ?? 0,
-      tieneRezagados: rol.tieneRezagados === true
+      tieneRezagados: rol.tieneRezagados === true,
+      cantidadReprogramadosAgendados: rol.cantidadReprogramadosAgendados ?? 0,
+      proximaFechaReprogramada: rol.proximaFechaReprogramada,
+      proximoHorarioReprogramado: rol.proximoHorarioReprogramado,
+      reprogramacionesAgendadas: rol.reprogramacionesAgendadas ?? []
     };
+  }
+
+  public puedeAgendarReprogramacion(row: RolExamenItem): boolean {
+    if (!(this.esDirectorCarrera() || this.esAdministrador() || this.esResponsable())) {
+      return false;
+    }
+    if (String(row.tipo || '').toUpperCase().includes('SEGUNDA') || String(row.tipo || '').toUpperCase().includes('2DA')) {
+      return false;
+    }
+    return ['GENERADO', 'IMPRESO', 'ENTREGADO', 'DEVUELTO', 'PENDIENTE_NOTAS', 'CALIFICADO', 'CONFIRMADO'].includes(row.estado);
+  }
+
+  public abrirModalAgendarReprogramacion(row: RolExamenItem): void {
+    this.examenParaAgendarReprogramacion.set(row);
+    this.dialogAgendarReprogramacion.set(true);
+  }
+
+  public cerrarModalAgendarReprogramacion(): void {
+    this.dialogAgendarReprogramacion.set(false);
+    this.examenParaAgendarReprogramacion.set(null);
+  }
+
+  public alCambiarAgendaReprogramacion(): void {
+    this._mostrarToast('Agenda de examen reprogramado actualizada.');
+    this._cargarRolesOficiales();
   }
 
   public abrirModalDetalleRezagados(row: RolExamenItem): void {

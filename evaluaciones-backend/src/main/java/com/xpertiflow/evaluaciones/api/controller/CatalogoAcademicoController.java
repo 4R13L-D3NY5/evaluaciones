@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +22,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/catalogo-academico")
 @RequiredArgsConstructor
@@ -144,13 +146,32 @@ public class CatalogoAcademicoController {
                 && !puedeConsultarSedePorId(branchOfficeId, authentication)) {
             return ResponseEntity.ok(List.of());
         }
-        List<CampusDto> campuses = unitepcGatewayClient.getCampuses(branchOfficeId);
-        String sedeCodigo = unitepcGatewayClient.getBranchOffices().stream()
-                .filter(sede -> branchOfficeId != null && branchOfficeId.equalsIgnoreCase(sede.getBranchOfficeId()))
-                .map(BranchOfficeDto::getCode)
-                .findFirst()
-                .orElse(null);
-        return ResponseEntity.ok(accesoAcademicoService.filtrarCampusParaUsuario(campuses, sedeCodigo, authentication));
+        String sedeCodigo = null;
+        try {
+            sedeCodigo = unitepcGatewayClient.getBranchOffices().stream()
+                    .filter(sede -> branchOfficeId != null && branchOfficeId.equalsIgnoreCase(sede.getBranchOfficeId()))
+                    .map(BranchOfficeDto::getCode)
+                    .findFirst()
+                    .orElse(null);
+        } catch (Exception ex) {
+            log.warn("No se pudo resolver sedeCodigo desde branchOffices para {}: {}", branchOfficeId, ex.getMessage());
+        }
+
+        List<CampusDto> campuses = List.of();
+        try {
+            List<CampusDto> remotos = unitepcGatewayClient.getCampuses(branchOfficeId);
+            if (remotos != null) {
+                campuses = accesoAcademicoService.filtrarCampusParaUsuario(remotos, sedeCodigo, authentication);
+            }
+        } catch (Exception ex) {
+            log.warn("Fallo al consultar campus en Gateway SEA (branchOfficeId={}), aplicando fallback local: {}",
+                    branchOfficeId, ex.getMessage());
+        }
+
+        if (campuses.isEmpty() && sedeCodigo != null) {
+            campuses = accesoAcademicoService.obtenerCampusAsignadosFallback(sedeCodigo, branchOfficeId, authentication);
+        }
+        return ResponseEntity.ok(campuses);
     }
 
     @GetMapping("/campus-carreras")

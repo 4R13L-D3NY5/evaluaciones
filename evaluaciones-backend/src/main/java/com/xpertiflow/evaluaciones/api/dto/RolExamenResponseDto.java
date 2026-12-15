@@ -69,4 +69,8 @@ public class RolExamenResponseDto {
     private String conciliacionDevolucionJson;
     private Integer cantidadRezagados;
     private boolean tieneRezagados;
+    private Integer cantidadReprogramadosAgendados;
+    private LocalDate proximaFechaReprogramada;
+    private String proximoHorarioReprogramado;
+    private java.util.List<ReprogramacionProgramadaDto> reprogramacionesAgendadas;
 }

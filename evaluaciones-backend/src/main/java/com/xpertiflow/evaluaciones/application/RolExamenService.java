@@ -1,6 +1,9 @@
 package com.xpertiflow.evaluaciones.application;
 
 import com.xpertiflow.evaluaciones.api.dto.AuditoriaResponseDto;
+import com.xpertiflow.evaluaciones.api.dto.EstudianteReprogramableDto;
+import com.xpertiflow.evaluaciones.api.dto.ReprogramacionProgramadaDto;
+import com.xpertiflow.evaluaciones.api.dto.ReprogramacionProgramadaRequestDto;
 import com.xpertiflow.evaluaciones.api.dto.RolExamenRequestDto;
 import com.xpertiflow.evaluaciones.api.dto.RolExamenResponseDto;
 import com.xpertiflow.evaluaciones.api.dto.RestablecerRolRequestDto;
@@ -8,6 +11,8 @@ import com.xpertiflow.evaluaciones.api.dto.RestaurarRolRequestDto;
 import com.xpertiflow.evaluaciones.api.dto.TransicionEstadoRequestDto;
 import com.xpertiflow.evaluaciones.api.mapper.RolExamenMapper;
 import com.xpertiflow.evaluaciones.domain.entity.AuditoriaEvaluacion;
+import com.xpertiflow.evaluaciones.domain.entity.ReprogramacionEstudiante;
+import com.xpertiflow.evaluaciones.domain.entity.ReprogramacionProgramada;
 import com.xpertiflow.evaluaciones.domain.entity.RolExamen;
 import com.xpertiflow.evaluaciones.domain.enums.EstadoFlujo;
 import com.xpertiflow.evaluaciones.domain.enums.ModalidadExamen;
@@ -17,6 +22,7 @@ import com.xpertiflow.evaluaciones.domain.repository.BancoPreguntasRepository;
 import com.xpertiflow.evaluaciones.domain.repository.DocumentoExamenSinCartillaRepository;
 import com.xpertiflow.evaluaciones.domain.entity.VerificacionExamen;
 import com.xpertiflow.evaluaciones.domain.repository.HistorialVerificacionRepository;
+import com.xpertiflow.evaluaciones.domain.repository.ReprogramacionProgramadaRepository;
 import com.xpertiflow.evaluaciones.domain.repository.RolExamenRepository;
 import com.xpertiflow.evaluaciones.domain.repository.VerificacionExamenRepository;
 import com.xpertiflow.evaluaciones.api.dto.gateway.GroupItemDto;
@@ -77,6 +83,7 @@ public class RolExamenService {
     private final ExamenVarianteRepository varianteRepository;
     private final MapeoEstudianteVarianteRepository mapeoRepository;
     private final CalificacionOmrRepository calificacionOmrRepository;
+    private final ReprogramacionProgramadaRepository reprogramacionProgramadaRepository;
     private final ConfiguracionEvaluacionesService configuracionEvaluacionesService;
     private final ObjectMapper objectMapper;
 
@@ -324,6 +331,7 @@ public class RolExamenService {
                 .stream()
                 .collect(Collectors.toMap(VerificacionExamen::getRolExamenId, v -> v, (v1, v2) -> v1));
         Map<String, Integer> conteoRezagados = contarRezagadosPorRoles(rolesIds);
+        Map<String, List<ReprogramacionProgramadaDto>> agendasPorRol = cargarAgendasPorRoles(rolesIds);
 
         return roles.stream()
                 .map(rol -> {
@@ -334,6 +342,7 @@ public class RolExamenService {
                     int cantRezagados = conteoRezagados.getOrDefault(rol.getId(), 0);
                     dto.setCantidadRezagados(cantRezagados);
                     dto.setTieneRezagados(cantRezagados > 0);
+                    aplicarResumenAgendasReprogramadas(dto, agendasPorRol.get(rol.getId()));
                     return dto;
                 })
                 .collect(Collectors.toList());
@@ -353,6 +362,7 @@ public class RolExamenService {
         int cantRezagados = contarRezagadosPorRoles(Set.of(rol.getId())).getOrDefault(rol.getId(), 0);
         dto.setCantidadRezagados(cantRezagados);
         dto.setTieneRezagados(cantRezagados > 0);
+        aplicarResumenAgendasReprogramadas(dto, cargarAgendasPorRoles(Set.of(rol.getId())).get(rol.getId()));
         return dto;
     }
 
@@ -455,6 +465,59 @@ public class RolExamenService {
                     .estadoCalificacion(c.getEstadoCalificacion())
                     .sincronizadoSea(Boolean.TRUE.equals(c.getSincronizadoSea()))
                     .cuadernilloPdfPath(null)
+                    .build());
+        }
+
+        Map<String, ReprogramacionProgramadaDto> agendaPorCodigo = new HashMap<>();
+        if (reprogramacionProgramadaRepository != null) {
+            List<ReprogramacionProgramada> agendas = reprogramacionProgramadaRepository
+                    .findByRolExamenIdAndEstadoNotOrderByFechaReprogramadaAscIdAsc(rolExamenId, "CANCELADO");
+            if (agendas != null) {
+                for (ReprogramacionProgramada ag : agendas) {
+                    ReprogramacionProgramadaDto agDto = mapearReprogramacionDto(ag);
+                    if (ag.getEstudiantes() == null) continue;
+                    for (ReprogramacionEstudiante re : ag.getEstudiantes()) {
+                        if (re.getCodigoEstudiante() != null && !re.getCodigoEstudiante().isBlank()) {
+                            agendaPorCodigo.put(re.getCodigoEstudiante().trim(), agDto);
+                        }
+                    }
+                }
+            }
+        }
+
+        for (com.xpertiflow.evaluaciones.api.dto.EstudianteRezagadoDto dtoItem : consolidado.values()) {
+            ReprogramacionProgramadaDto agDto = agendaPorCodigo.get(dtoItem.getCodigoEstudiante());
+            if (agDto != null) {
+                dtoItem.setFechaProgramada(agDto.getFechaReprogramada());
+                dtoItem.setHorarioProgramado(agDto.getHorario());
+                dtoItem.setEstadoAgenda(agDto.getEstado());
+            }
+        }
+
+        for (Map.Entry<String, ReprogramacionProgramadaDto> entry : agendaPorCodigo.entrySet()) {
+            String codigo = entry.getKey();
+            if (consolidado.containsKey(codigo)) continue;
+            ReprogramacionProgramadaDto agDto = entry.getValue();
+            ReprogramacionProgramadaDto.EstudianteProgramadoItem estItem = agDto.getEstudiantes() == null ? null
+                    : agDto.getEstudiantes().stream().filter(e -> codigo.equals(e.getCodigoEstudiante())).findFirst().orElse(null);
+            com.xpertiflow.evaluaciones.domain.entity.CalificacionOmr c = califPorCodigo.get(codigo);
+            consolidado.put(codigo, com.xpertiflow.evaluaciones.api.dto.EstudianteRezagadoDto.builder()
+                    .codigoEstudiante(codigo)
+                    .nombreCompleto(estItem != null && estItem.getNombreCompleto() != null ? estItem.getNombreCompleto() : codigo)
+                    .origen("AGENDADO_DIRECCION")
+                    .letraVariante(c != null ? c.getLetraVariante() : null)
+                    .fechaGeneracionRezagado(agDto.getCreadoEn())
+                    .generadoPor(agDto.getProgramadoPor())
+                    .fechaExamenReprogramado(c != null ? c.getFechaExamenReprogramado() : agDto.getFechaReprogramada())
+                    .motivoReprogramacion(estItem != null ? estItem.getMotivo() : agDto.getObservacion())
+                    .notaSobre60(c != null ? c.getNotaSobre60() : null)
+                    .notaSobre100(c != null ? c.getNotaSobre100() : null)
+                    .estadoCalificacion(c != null ? c.getEstadoCalificacion() : "AGENDADO")
+                    .sincronizadoSea(c != null && Boolean.TRUE.equals(c.getSincronizadoSea()))
+                    .cuadernilloPdfPath(null)
+                    .fechaProgramada(agDto.getFechaReprogramada())
+                    .horarioProgramado(agDto.getHorario())
+                    .estadoAgenda(estItem != null ? estItem.getEstadoIndividual() : agDto.getEstado())
                     .build());
         }
 
@@ -1590,5 +1653,415 @@ public class RolExamenService {
                 .estudiantesRegularizados(regularizados)
                 .estudiantesActuales(detalleActual)
                 .build();
+    }
+
+    // =========================================================================
+    // Agenda de exámenes reprogramados (Director de Carrera -> Evaluaciones)
+    // =========================================================================
+
+    @Transactional(readOnly = true)
+    public List<ReprogramacionProgramadaDto> listarReprogramaciones(String rolExamenId, Authentication authentication) {
+        RolExamen rol = obtenerRolConAcceso(rolExamenId, authentication);
+        if (reprogramacionProgramadaRepository == null) {
+            return List.of();
+        }
+        return reprogramacionProgramadaRepository
+                .findByRolExamenIdAndEstadoNotOrderByFechaReprogramadaAscIdAsc(rol.getId(), "CANCELADO")
+                .stream()
+                .map(this::mapearReprogramacionDto)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<EstudianteReprogramableDto> listarEstudiantesReprogramables(String rolExamenId, Authentication authentication) {
+        RolExamen rol = obtenerRolConAcceso(rolExamenId, authentication);
+        Map<String, EstudianteReprogramableDto> porCodigo = new LinkedHashMap<>();
+
+        if (rol.getSeaGroupId() != null && !rol.getSeaGroupId().isBlank()) {
+            try {
+                List<StudentItemDto> oficiales = unitepcGatewayClient.getStudentsByGroup(rol.getSeaGroupId());
+                if (oficiales != null) {
+                    for (StudentItemDto s : oficiales) {
+                        if (s.getStudentCode() == null || s.getStudentCode().isBlank()) continue;
+                        String codigo = s.getStudentCode().trim();
+                        porCodigo.put(codigo, EstudianteReprogramableDto.builder()
+                                .codigoEstudiante(codigo)
+                                .nombreCompleto(s.getFullName() != null ? s.getFullName().trim() : codigo)
+                                .estadoExamen("SIN_NOTA")
+                                .yaAgendado(false)
+                                .yaRezagado(false)
+                                .build());
+                    }
+                }
+            } catch (Exception ex) {
+                log.warn("No se pudo consultar nómina SEA para listar reprogramables del rol {}: {}", rolExamenId, ex.getMessage());
+            }
+        }
+
+        if (mapeoRepository != null) {
+            List<com.xpertiflow.evaluaciones.domain.entity.MapeoEstudianteVariante> mapeos =
+                    mapeoRepository.findByRolExamenId(rolExamenId);
+            if (mapeos != null) {
+                for (com.xpertiflow.evaluaciones.domain.entity.MapeoEstudianteVariante m : mapeos) {
+                    if (m.getCodigoEstudiante() == null || m.getCodigoEstudiante().isBlank()) continue;
+                    String codigo = m.getCodigoEstudiante().trim();
+                    String nombre = java.util.stream.Stream.of(m.getNombres(), m.getApellidoPaterno(), m.getApellidoMaterno())
+                            .filter(s -> s != null && !s.isBlank())
+                            .collect(Collectors.joining(" "));
+                    EstudianteReprogramableDto item = porCodigo.computeIfAbsent(codigo, k -> EstudianteReprogramableDto.builder()
+                            .codigoEstudiante(k)
+                            .nombreCompleto(!nombre.isBlank() ? nombre : k)
+                            .estadoExamen("SIN_NOTA")
+                            .build());
+                    if ((item.getNombreCompleto() == null || item.getNombreCompleto().equals(codigo)) && !nombre.isBlank()) {
+                        item.setNombreCompleto(nombre);
+                    }
+                    item.setLetraVariante(m.getLetraVariante());
+                    if (Boolean.TRUE.equals(m.getEsRezagado())) {
+                        item.setYaRezagado(true);
+                    }
+                }
+            }
+        }
+
+        if (calificacionOmrRepository != null) {
+            List<com.xpertiflow.evaluaciones.domain.entity.CalificacionOmr> califs =
+                    calificacionOmrRepository.findByRolExamenIdOrderByCodigoEstudianteAsc(rolExamenId);
+            if (califs != null) {
+                for (com.xpertiflow.evaluaciones.domain.entity.CalificacionOmr c : califs) {
+                    if (c.getCodigoEstudiante() == null || c.getCodigoEstudiante().isBlank()) continue;
+                    String codigo = c.getCodigoEstudiante().trim();
+                    EstudianteReprogramableDto item = porCodigo.computeIfAbsent(codigo, k -> EstudianteReprogramableDto.builder()
+                            .codigoEstudiante(k)
+                            .nombreCompleto(c.getEstudianteNombreCompleto() != null ? c.getEstudianteNombreCompleto() : k)
+                            .build());
+                    item.setNotaSobre100(c.getNotaSobre100());
+                    if (c.getLetraVariante() != null) {
+                        item.setLetraVariante(c.getLetraVariante());
+                    }
+                    if (Boolean.TRUE.equals(c.getEsReprogramado())) {
+                        item.setEstadoExamen("REPROGRAMADO");
+                        item.setYaRezagado(true);
+                    } else if (c.getEstadoCalificacion() != null && !c.getEstadoCalificacion().isBlank()) {
+                        item.setEstadoExamen(c.getEstadoCalificacion());
+                    }
+                }
+            }
+        }
+
+        if (reprogramacionProgramadaRepository != null) {
+            List<ReprogramacionProgramada> activas = reprogramacionProgramadaRepository
+                    .findByRolExamenIdAndEstadoInOrderByFechaReprogramadaAscIdAsc(rolExamenId, List.of("PROGRAMADO", "GENERADO"));
+            if (activas != null) {
+                for (ReprogramacionProgramada ag : activas) {
+                    if (ag.getEstudiantes() == null) continue;
+                    for (ReprogramacionEstudiante re : ag.getEstudiantes()) {
+                        if (re.getCodigoEstudiante() == null || re.getCodigoEstudiante().isBlank()) continue;
+                        EstudianteReprogramableDto item = porCodigo.get(re.getCodigoEstudiante().trim());
+                        if (item != null) {
+                            item.setYaAgendado(true);
+                        }
+                    }
+                }
+            }
+        }
+
+        return porCodigo.values().stream()
+                .sorted(Comparator.comparingInt((EstudianteReprogramableDto e) -> prioridadEstadoReprogramable(e.getEstadoExamen()))
+                        .thenComparing(e -> e.getNombreCompleto() != null ? e.getNombreCompleto() : "", String.CASE_INSENSITIVE_ORDER))
+                .toList();
+    }
+
+    @Transactional
+    public ReprogramacionProgramadaDto programarReprogramacion(
+            String rolExamenId,
+            ReprogramacionProgramadaRequestDto request,
+            Authentication authentication) {
+        RolExamen rol = obtenerRolConAcceso(rolExamenId, authentication);
+        validarRolElegibleParaReprogramacion(rol);
+        validarFechaReprogramada(rol, request.getFechaReprogramada());
+
+        String usuario = authentication != null && authentication.getName() != null && !authentication.getName().isBlank()
+                ? authentication.getName().trim()
+                : "SISTEMA";
+
+        ReprogramacionProgramada entidad = ReprogramacionProgramada.builder()
+                .rolExamenId(rol.getId())
+                .fechaReprogramada(request.getFechaReprogramada())
+                .horario(request.getHorario().trim())
+                .aula(trimOrNull(request.getAula()))
+                .observacion(trimOrNull(request.getObservacion()))
+                .estado("PROGRAMADO")
+                .programadoPor(usuario)
+                .build();
+
+        poblarEstudiantesReprogramacion(entidad, request.getEstudiantes());
+        ReprogramacionProgramada guardada = reprogramacionProgramadaRepository.save(entidad);
+        registrarAuditoriaReprogramacion(rol, "PROGRAMACION_REPROGRAMADO", usuario, guardada);
+        return mapearReprogramacionDto(guardada);
+    }
+
+    @Transactional
+    public ReprogramacionProgramadaDto actualizarReprogramacion(
+            String rolExamenId,
+            Long reprogramacionId,
+            ReprogramacionProgramadaRequestDto request,
+            Authentication authentication) {
+        RolExamen rol = obtenerRolConAcceso(rolExamenId, authentication);
+        validarRolElegibleParaReprogramacion(rol);
+        validarFechaReprogramada(rol, request.getFechaReprogramada());
+
+        ReprogramacionProgramada entidad = reprogramacionProgramadaRepository.findWithEstudiantesById(reprogramacionId)
+                .orElseThrow(() -> new IllegalArgumentException("Programación de reprogramado no encontrada."));
+        if (!rol.getId().equals(entidad.getRolExamenId())) {
+            throw new IllegalArgumentException("La programación no pertenece a esta evaluación.");
+        }
+        if (!"PROGRAMADO".equalsIgnoreCase(entidad.getEstado())) {
+            throw new IllegalStateException("Solo se puede modificar una programación que aún esté en estado PROGRAMADO.");
+        }
+
+        String usuario = authentication != null && authentication.getName() != null && !authentication.getName().isBlank()
+                ? authentication.getName().trim()
+                : "SISTEMA";
+
+        boolean esAdmin = esAdministradorSistema(authentication);
+        String horarioNuevo = request.getHorario().trim();
+        String horarioActual = entidad.getHorario() != null ? entidad.getHorario().trim() : "";
+        boolean cambiaFecha = !request.getFechaReprogramada().equals(entidad.getFechaReprogramada());
+        boolean cambiaHorario = !horarioNuevo.equalsIgnoreCase(horarioActual);
+        if (!esAdmin && (cambiaFecha || cambiaHorario)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Una vez registrada la reprogramación, solo el Administrador del Sistema puede modificar la fecha o el horario.");
+        }
+
+        if (esAdmin) {
+            entidad.setFechaReprogramada(request.getFechaReprogramada());
+            entidad.setHorario(horarioNuevo);
+        }
+        entidad.setAula(trimOrNull(request.getAula()));
+        entidad.setObservacion(trimOrNull(request.getObservacion()));
+        poblarEstudiantesReprogramacion(entidad, request.getEstudiantes());
+
+        ReprogramacionProgramada guardada = reprogramacionProgramadaRepository.save(entidad);
+        registrarAuditoriaReprogramacion(rol, "ACTUALIZACION_REPROGRAMADO", usuario, guardada);
+        return mapearReprogramacionDto(guardada);
+    }
+
+    @Transactional
+    public void cancelarReprogramacion(String rolExamenId, Long reprogramacionId, Authentication authentication) {
+        if (!esAdministradorSistema(authentication)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Una vez registrada la reprogramación, solo el Administrador del Sistema puede cancelarla o cambiar su fecha y hora.");
+        }
+        RolExamen rol = obtenerRolConAcceso(rolExamenId, authentication);
+        ReprogramacionProgramada entidad = reprogramacionProgramadaRepository.findWithEstudiantesById(reprogramacionId)
+                .orElseThrow(() -> new IllegalArgumentException("Programación de reprogramado no encontrada."));
+        if (!rol.getId().equals(entidad.getRolExamenId())) {
+            throw new IllegalArgumentException("La programación no pertenece a esta evaluación.");
+        }
+        if (!"PROGRAMADO".equalsIgnoreCase(entidad.getEstado())) {
+            throw new IllegalStateException("No se puede cancelar una programación cuyo examen ya fue generado o calificado.");
+        }
+
+        String usuario = authentication != null && authentication.getName() != null && !authentication.getName().isBlank()
+                ? authentication.getName().trim()
+                : "SISTEMA";
+
+        entidad.setEstado("CANCELADO");
+        if (entidad.getEstudiantes() != null) {
+            entidad.getEstudiantes().forEach(e -> e.setEstadoIndividual("CANCELADO"));
+        }
+        reprogramacionProgramadaRepository.save(entidad);
+        registrarAuditoriaReprogramacion(rol, "CANCELACION_REPROGRAMADO", usuario, entidad);
+    }
+
+    private boolean esAdministradorSistema(Authentication authentication) {
+        return authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMINISTRADOR_SISTEMA".equals(a.getAuthority()));
+    }
+
+    private RolExamen obtenerRolConAcceso(String rolExamenId, Authentication authentication) {
+        RolExamen rol = rolExamenRepository.findById(rolExamenId)
+                .orElseThrow(() -> new RuntimeException("Rol de examen no encontrado: " + rolExamenId));
+        if (authentication != null && !accesoAcademicoService.puedeAcceder(rol, authentication)) {
+            throw new org.springframework.security.access.AccessDeniedException("No tienes acceso a esta asignatura o grupo");
+        }
+        return rol;
+    }
+
+    private void validarRolElegibleParaReprogramacion(RolExamen rol) {
+        if (rol.getEstadoFlujo() == EstadoFlujo.SUSPENDIDO) {
+            throw new IllegalStateException("No se puede programar un examen reprogramado sobre una evaluación suspendida.");
+        }
+        if (rol.getTipoParcial() == TipoParcial.SEGUNDA_INSTANCIA) {
+            throw new IllegalStateException("La 2da Instancia utiliza su propio flujo de habilitados SEA.");
+        }
+        Set<EstadoFlujo> estadosPermitidos = Set.of(
+                EstadoFlujo.GENERADO, EstadoFlujo.IMPRESO, EstadoFlujo.ENTREGADO,
+                EstadoFlujo.DEVUELTO, EstadoFlujo.PENDIENTE_NOTAS, EstadoFlujo.CALIFICADO, EstadoFlujo.CONFIRMADO);
+        if (rol.getEstadoFlujo() == null || !estadosPermitidos.contains(rol.getEstadoFlujo())) {
+            throw new IllegalStateException("Solo se pueden programar reprogramados cuando el examen regular ya fue generado o impreso.");
+        }
+    }
+
+    private void validarFechaReprogramada(RolExamen rol, LocalDate fechaReprogramada) {
+        if (fechaReprogramada == null) {
+            throw new IllegalArgumentException("La fecha reprogramada es obligatoria.");
+        }
+        if (fechaReprogramada.isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("La fecha reprogramada no puede ser anterior a la fecha actual.");
+        }
+        if (rol.getFecha() != null && fechaReprogramada.isBefore(rol.getFecha())) {
+            throw new IllegalArgumentException("La fecha reprogramada no puede ser anterior a la fecha del examen original.");
+        }
+    }
+
+    private void poblarEstudiantesReprogramacion(
+            ReprogramacionProgramada entidad,
+            List<ReprogramacionProgramadaRequestDto.EstudianteSeleccionado> solicitados) {
+        Map<String, ReprogramacionProgramadaRequestDto.EstudianteSeleccionado> unicos = new LinkedHashMap<>();
+        for (ReprogramacionProgramadaRequestDto.EstudianteSeleccionado item : solicitados) {
+            if (item == null || item.getCodigoEstudiante() == null || item.getCodigoEstudiante().isBlank()) continue;
+            unicos.putIfAbsent(item.getCodigoEstudiante().trim(), item);
+        }
+        if (unicos.isEmpty()) {
+            throw new IllegalArgumentException("Debe seleccionar al menos un estudiante válido.");
+        }
+        Map<String, ReprogramacionEstudiante> existentes = new LinkedHashMap<>();
+        for (ReprogramacionEstudiante est : entidad.getEstudiantes()) {
+            if (est.getCodigoEstudiante() != null) {
+                existentes.put(est.getCodigoEstudiante().trim(), est);
+            }
+        }
+        entidad.getEstudiantes().removeIf(est ->
+                est.getCodigoEstudiante() == null || !unicos.containsKey(est.getCodigoEstudiante().trim()));
+        for (Map.Entry<String, ReprogramacionProgramadaRequestDto.EstudianteSeleccionado> entry : unicos.entrySet()) {
+            ReprogramacionProgramadaRequestDto.EstudianteSeleccionado s = entry.getValue();
+            ReprogramacionEstudiante actual = existentes.get(entry.getKey());
+            if (actual != null) {
+                actual.setNombreCompleto(trimOrNull(s.getNombreCompleto()));
+                actual.setMotivo(trimOrNull(s.getMotivo()));
+            } else {
+                entidad.getEstudiantes().add(ReprogramacionEstudiante.builder()
+                        .reprogramacion(entidad)
+                        .codigoEstudiante(entry.getKey())
+                        .nombreCompleto(trimOrNull(s.getNombreCompleto()))
+                        .motivo(trimOrNull(s.getMotivo()))
+                        .estadoIndividual("PROGRAMADO")
+                        .build());
+            }
+        }
+    }
+
+    private Map<String, List<ReprogramacionProgramadaDto>> cargarAgendasPorRoles(Set<String> rolesIds) {
+        if (reprogramacionProgramadaRepository == null || rolesIds == null || rolesIds.isEmpty()) {
+            return Map.of();
+        }
+        List<ReprogramacionProgramada> agendas = reprogramacionProgramadaRepository
+                .findByRolExamenIdInAndEstadoNotOrderByFechaReprogramadaAscIdAsc(rolesIds, "CANCELADO");
+        Map<String, List<ReprogramacionProgramadaDto>> mapa = new HashMap<>();
+        if (agendas != null) {
+            for (ReprogramacionProgramada ag : agendas) {
+                mapa.computeIfAbsent(ag.getRolExamenId(), k -> new ArrayList<>())
+                        .add(mapearReprogramacionDto(ag));
+            }
+        }
+        return mapa;
+    }
+
+    private void aplicarResumenAgendasReprogramadas(RolExamenResponseDto dto, List<ReprogramacionProgramadaDto> agendas) {
+        if (agendas == null || agendas.isEmpty()) {
+            dto.setCantidadReprogramadosAgendados(0);
+            dto.setReprogramacionesAgendadas(List.of());
+            return;
+        }
+        dto.setReprogramacionesAgendadas(agendas);
+        Set<String> estudiantesActivos = new HashSet<>();
+        ReprogramacionProgramadaDto proximaActiva = null;
+        for (ReprogramacionProgramadaDto ag : agendas) {
+            boolean activa = "PROGRAMADO".equalsIgnoreCase(ag.getEstado()) || "GENERADO".equalsIgnoreCase(ag.getEstado());
+            if (activa) {
+                if (proximaActiva == null) {
+                    proximaActiva = ag;
+                }
+                if (ag.getEstudiantes() != null) {
+                    for (ReprogramacionProgramadaDto.EstudianteProgramadoItem e : ag.getEstudiantes()) {
+                        if (e.getCodigoEstudiante() != null && !"CALIFICADO".equalsIgnoreCase(e.getEstadoIndividual())) {
+                            estudiantesActivos.add(e.getCodigoEstudiante().trim());
+                        }
+                    }
+                }
+            }
+        }
+        dto.setCantidadReprogramadosAgendados(estudiantesActivos.size());
+        if (proximaActiva != null) {
+            dto.setProximaFechaReprogramada(proximaActiva.getFechaReprogramada());
+            dto.setProximoHorarioReprogramado(proximaActiva.getHorario());
+        }
+    }
+
+    private ReprogramacionProgramadaDto mapearReprogramacionDto(ReprogramacionProgramada ag) {
+        List<ReprogramacionProgramadaDto.EstudianteProgramadoItem> items = ag.getEstudiantes() == null
+                ? List.of()
+                : ag.getEstudiantes().stream()
+                    .map(e -> ReprogramacionProgramadaDto.EstudianteProgramadoItem.builder()
+                            .id(e.getId())
+                            .codigoEstudiante(e.getCodigoEstudiante())
+                            .nombreCompleto(e.getNombreCompleto())
+                            .motivo(e.getMotivo())
+                            .estadoIndividual(e.getEstadoIndividual())
+                            .build())
+                    .toList();
+        return ReprogramacionProgramadaDto.builder()
+                .id(ag.getId())
+                .rolExamenId(ag.getRolExamenId())
+                .fechaReprogramada(ag.getFechaReprogramada())
+                .horario(ag.getHorario())
+                .aula(ag.getAula())
+                .observacion(ag.getObservacion())
+                .estado(ag.getEstado())
+                .programadoPor(ag.getProgramadoPor())
+                .jobGeneracionId(ag.getJobGeneracionId())
+                .creadoEn(ag.getCreadoEn())
+                .actualizadoEn(ag.getActualizadoEn())
+                .estudiantes(items)
+                .build();
+    }
+
+    private int prioridadEstadoReprogramable(String estado) {
+        if ("AUSENTE".equalsIgnoreCase(estado)) return 0;
+        if ("SIN_NOTA".equalsIgnoreCase(estado)) return 1;
+        if ("REPROBADO".equalsIgnoreCase(estado)) return 2;
+        if ("ANULADO".equalsIgnoreCase(estado)) return 3;
+        if ("REPROGRAMADO".equalsIgnoreCase(estado)) return 4;
+        return 5;
+    }
+
+    private String trimOrNull(String value) {
+        if (value == null || value.isBlank()) return null;
+        return value.trim();
+    }
+
+    private void registrarAuditoriaReprogramacion(RolExamen rol, String accion, String usuario, ReprogramacionProgramada ag) {
+        if (auditoriaRepository == null) return;
+        try {
+            Map<String, Object> detalles = new LinkedHashMap<>();
+            detalles.put("reprogramacionId", ag.getId());
+            detalles.put("fechaReprogramada", ag.getFechaReprogramada() != null ? ag.getFechaReprogramada().toString() : null);
+            detalles.put("horario", ag.getHorario());
+            detalles.put("aula", ag.getAula());
+            detalles.put("estado", ag.getEstado());
+            detalles.put("totalEstudiantes", ag.getEstudiantes() != null ? ag.getEstudiantes().size() : 0);
+            auditoriaRepository.save(AuditoriaEvaluacion.builder()
+                    .rolExamen(rol)
+                    .etapaOrigen(rol.getEstadoFlujo().getValor())
+                    .etapaDestino(rol.getEstadoFlujo().getValor())
+                    .accion(accion)
+                    .usuario(usuario)
+                    .detallesJson(objectMapper != null ? objectMapper.writeValueAsString(detalles) : detalles.toString())
+                    .build());
+        } catch (Exception ex) {
+            log.warn("No se pudo registrar auditoría {}: {}", accion, ex.getMessage());
+        }
     }
 }

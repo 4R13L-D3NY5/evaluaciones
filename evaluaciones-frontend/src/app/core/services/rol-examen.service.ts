@@ -56,12 +56,61 @@ export interface RolExamenResponse {
   conciliacionDevolucionJson?: string;
   cantidadRezagados?: number;
   tieneRezagados?: boolean;
+  cantidadReprogramadosAgendados?: number;
+  proximaFechaReprogramada?: string;
+  proximoHorarioReprogramado?: string;
+  reprogramacionesAgendadas?: ReprogramacionProgramada[];
+}
+
+export interface EstudianteProgramadoItem {
+  id?: number;
+  codigoEstudiante: string;
+  nombreCompleto?: string;
+  motivo?: string;
+  estadoIndividual: 'PROGRAMADO' | 'GENERADO' | 'CALIFICADO' | 'CANCELADO' | string;
+}
+
+export interface ReprogramacionProgramada {
+  id: number;
+  rolExamenId: string;
+  fechaReprogramada: string;
+  horario: string;
+  aula?: string;
+  observacion?: string;
+  estado: 'PROGRAMADO' | 'GENERADO' | 'CALIFICADO' | 'CANCELADO' | string;
+  programadoPor: string;
+  jobGeneracionId?: string;
+  creadoEn?: string;
+  actualizadoEn?: string;
+  estudiantes: EstudianteProgramadoItem[];
+}
+
+export interface ReprogramacionProgramadaRequest {
+  fechaReprogramada: string;
+  horario: string;
+  aula?: string;
+  observacion?: string;
+  estudiantes: {
+    codigoEstudiante: string;
+    nombreCompleto?: string;
+    motivo?: string;
+  }[];
+}
+
+export interface EstudianteReprogramable {
+  codigoEstudiante: string;
+  nombreCompleto: string;
+  letraVariante?: string | null;
+  estadoExamen: string;
+  notaSobre100?: number | null;
+  yaAgendado: boolean;
+  yaRezagado: boolean;
 }
 
 export interface EstudianteRezagadoDto {
   codigoEstudiante: string;
   nombreCompleto: string;
-  origen: 'ESCRITO_REZAGADO' | 'ORAL_REPROGRAMADO' | string;
+  origen: 'ESCRITO_REZAGADO' | 'ORAL_REPROGRAMADO' | 'AGENDADO_DIRECCION' | string;
   letraVariante?: string | null;
   fechaGeneracionRezagado?: string | null;
   generadoPor?: string | null;
@@ -72,6 +121,9 @@ export interface EstudianteRezagadoDto {
   estadoCalificacion?: string | null;
   sincronizadoSea?: boolean;
   cuadernilloPdfPath?: string | null;
+  fechaProgramada?: string | null;
+  horarioProgramado?: string | null;
+  estadoAgenda?: string | null;
 }
 
 export interface RolExamenCreateRequest {
@@ -110,22 +162,6 @@ export interface RolExamenEstadoRequest {
   conciliacionDevolucionJson?: string;
   cantidadRezagados?: number;
   tieneRezagados?: boolean;
-}
-
-export interface EstudianteRezagadoDto {
-  codigoEstudiante: string;
-  nombreCompleto: string;
-  origen: 'ESCRITO_REZAGADO' | 'ORAL_REPROGRAMADO' | string;
-  letraVariante?: string | null;
-  fechaGeneracionRezagado?: string | null;
-  generadoPor?: string | null;
-  fechaExamenReprogramado?: string | null;
-  motivoReprogramacion?: string | null;
-  notaSobre60?: number | null;
-  notaSobre100?: number | null;
-  estadoCalificacion?: string | null;
-  sincronizadoSea?: boolean;
-  cuadernilloPdfPath?: string | null;
 }
 
 export interface EstudianteRegularizado {
@@ -407,6 +443,51 @@ export class RolExamenService {
     return this._http.get<EstudianteRezagadoDto[]>(`${this._baseUrl}/${id}/rezagados`).pipe(
       catchError(err => {
         console.error(`[RolExamenService] Error al listar rezagados del rol ${id}:`, err);
+        return throwError(() => err);
+      })
+    );
+  }
+
+  public listarReprogramaciones(id: string): Observable<ReprogramacionProgramada[]> {
+    return this._http.get<ReprogramacionProgramada[]>(`${this._baseUrl}/${id}/reprogramaciones`).pipe(
+      catchError(err => {
+        console.error(`[RolExamenService] Error al listar agendas reprogramadas del rol ${id}:`, err);
+        return throwError(() => err);
+      })
+    );
+  }
+
+  public listarEstudiantesReprogramables(id: string): Observable<EstudianteReprogramable[]> {
+    return this._http.get<EstudianteReprogramable[]>(`${this._baseUrl}/${id}/estudiantes-reprogramables`).pipe(
+      catchError(err => {
+        console.error(`[RolExamenService] Error al listar estudiantes reprogramables del rol ${id}:`, err);
+        return throwError(() => err);
+      })
+    );
+  }
+
+  public programarReprogramacion(id: string, dto: ReprogramacionProgramadaRequest): Observable<ReprogramacionProgramada> {
+    return this._http.post<ReprogramacionProgramada>(`${this._baseUrl}/${id}/reprogramaciones`, dto).pipe(
+      catchError(err => {
+        console.error(`[RolExamenService] Error al programar reprogramación del rol ${id}:`, err);
+        return throwError(() => err);
+      })
+    );
+  }
+
+  public actualizarReprogramacion(id: string, reprogId: number, dto: ReprogramacionProgramadaRequest): Observable<ReprogramacionProgramada> {
+    return this._http.put<ReprogramacionProgramada>(`${this._baseUrl}/${id}/reprogramaciones/${reprogId}`, dto).pipe(
+      catchError(err => {
+        console.error(`[RolExamenService] Error al actualizar reprogramación ${reprogId}:`, err);
+        return throwError(() => err);
+      })
+    );
+  }
+
+  public cancelarReprogramacion(id: string, reprogId: number): Observable<void> {
+    return this._http.delete<void>(`${this._baseUrl}/${id}/reprogramaciones/${reprogId}`).pipe(
+      catchError(err => {
+        console.error(`[RolExamenService] Error al cancelar reprogramación ${reprogId}:`, err);
         return throwError(() => err);
       })
     );

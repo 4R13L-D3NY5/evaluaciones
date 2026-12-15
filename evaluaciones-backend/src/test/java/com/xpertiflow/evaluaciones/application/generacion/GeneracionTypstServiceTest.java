@@ -83,6 +83,8 @@ class GeneracionTypstServiceTest {
     private AuditoriaEvaluacionRepository auditoriaEvaluacionRepository;
     @Mock
     private OmrProcesamientoService omrProcesamientoService;
+    @Mock
+    private com.xpertiflow.evaluaciones.application.ReprogramacionAgendaSyncService reprogramacionAgendaSyncService;
 
     private GeneracionTypstService service;
 
@@ -107,7 +109,8 @@ class GeneracionTypstServiceTest {
                 salaRepository,
                 calificacionOmrRepository,
                 auditoriaEvaluacionRepository,
-                omrProcesamientoService);
+                omrProcesamientoService,
+                reprogramacionAgendaSyncService);
     }
 
     @Test

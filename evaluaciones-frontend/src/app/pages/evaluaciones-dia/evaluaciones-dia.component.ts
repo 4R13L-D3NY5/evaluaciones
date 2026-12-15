@@ -37,6 +37,7 @@ import {
 import { CartillasOmrService, PreparacionCartillasOmr, CartillaOmr } from '../../core/services/cartillas-omr.service';
 import { ConfiguracionEvaluacionesService } from '../../core/services/configuracion-evaluaciones.service';
 import { DocumentoSinCartilla, ExamenSinCartillaService, NotaDocente as NotaDocenteSinCartilla } from '../../core/services/examen-sin-cartilla.service';
+import { AgendarReprogramacionModalComponent } from '../../shared/components/agendar-reprogramacion-modal/agendar-reprogramacion-modal.component';
 import {
   CalificacionOmrResponse,
   AnulacionPreguntaOmr,
@@ -175,7 +176,7 @@ interface CampusDisponible extends Campus {
 @Component({
   selector: 'sea-evaluaciones-dia',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, AgendarReprogramacionModalComponent],
   template: `
     <div class="space-y-6">
       
@@ -438,6 +439,22 @@ interface CampusDisponible extends Campus {
               </span>
             }
           </button>
+
+          <button
+            type="button"
+            (click)="toggleSoloConAgendaReprogramada()"
+            [class]="soloConAgendaReprogramada() ? 'bg-sky-600 text-white font-black shadow-2xs ring-2 ring-sky-300' : 'bg-sky-50 text-sky-900 border border-sky-200 hover:bg-sky-100 font-bold'"
+            class="px-3.5 py-1 rounded-full text-xs transition-all cursor-pointer inline-flex items-center gap-1.5"
+            title="Filtrar evaluaciones que tienen examen reprogramado agendado por Dirección de Carrera">
+            <i class="pi pi-calendar-clock text-[11px]"></i>
+            <span>Agenda Reprogramados</span>
+            @if (totalEvaluacionesConAgendaReprogramada() > 0) {
+              <span class="px-1.5 py-0.2 rounded-full text-[10px] font-black"
+                    [class]="soloConAgendaReprogramada() ? 'bg-white/25 text-white' : 'bg-sky-200 text-sky-950'">
+                {{ totalEvaluacionesConAgendaReprogramada() }}
+              </span>
+            }
+          </button>
         </div>
 
       </div>
@@ -555,6 +572,16 @@ interface CampusDisponible extends Campus {
                           <span>{{ item.cantidadRezagados || 1 }} {{ (item.cantidadRezagados || 1) === 1 ? 'Reprogramado' : 'Reprogramados' }}</span>
                         </button>
                       }
+                      @if ((item.cantidadReprogramadosAgendados || 0) > 0) {
+                        <button
+                          type="button"
+                          (click)="abrirModalAgendarReprogramacion(item)"
+                          class="mt-1 ml-1 inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-50 hover:bg-sky-100 px-2 py-0.5 text-[9px] font-black uppercase text-sky-900 cursor-pointer transition-colors shadow-2xs"
+                          title="Ver o gestionar agenda de reprogramación registrada por Dirección de Carrera">
+                          <i class="pi pi-calendar-clock text-[9px] text-sky-700"></i>
+                          <span>Agendado: {{ item.proximaFechaReprogramada }} ({{ item.cantidadReprogramadosAgendados }})</span>
+                        </button>
+                      }
                     </td>
 
                     <!-- Docente -->
@@ -592,6 +619,12 @@ interface CampusDisponible extends Campus {
                       <div class="text-[10px] text-muted-foreground font-mono">
                         {{ item.horario }} · {{ item.aula }}
                       </div>
+                      @if ((item.cantidadReprogramadosAgendados || 0) > 0 && item.proximaFechaReprogramada) {
+                        <div class="mt-1 inline-flex items-center gap-1 rounded-md border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-900">
+                          <i class="pi pi-calendar-clock text-[9px] text-sky-700"></i>
+                          <span>Reprog: {{ item.proximaFechaReprogramada }} · {{ item.proximoHorarioReprogramado }}</span>
+                        </div>
+                      }
                     </td>
 
                     <!-- Modalidad -->
@@ -882,6 +915,25 @@ interface CampusDisponible extends Campus {
                             </button>
                             <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/resultadosVirtuales:flex flex-col items-center z-50 pointer-events-none">
                               <span class="bg-slate-900 text-white text-[10px] font-bold py-1 px-2 rounded-lg shadow-lg whitespace-nowrap">Resultados y respuestas virtuales</span>
+                              <div class="w-2 h-2 bg-slate-900 rotate-45 -mt-1"></div>
+                            </div>
+                          </div>
+                        }
+
+                        @if (puedeAbrirAgendaReprogramacion(item)) {
+                          <div class="relative group/agendaReprog">
+                            <button
+                              (click)="abrirModalAgendarReprogramacion(item)"
+                              title="Agenda de exámenes reprogramados (Director / Evaluaciones)"
+                              aria-label="Agenda de exámenes reprogramados"
+                              [class]="(item.cantidadReprogramadosAgendados || 0) > 0 ? 'bg-sky-100 hover:bg-sky-200 text-sky-800 border-sky-300' : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'"
+                              class="h-7 w-7 rounded-lg border flex items-center justify-center cursor-pointer transition-colors shadow-2xs">
+                              <i class="pi pi-calendar-clock text-xs"></i>
+                            </button>
+                            <div class="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 hidden group-hover/agendaReprog:flex flex-col items-center z-50 pointer-events-none">
+                              <span class="bg-slate-900 text-white text-[10px] font-bold py-1 px-2 rounded-lg shadow-lg whitespace-nowrap">
+                                {{ (item.cantidadReprogramadosAgendados || 0) > 0 ? 'Ver / Editar Agenda Reprogramados' : 'Agendar Reprogramado' }}
+                              </span>
                               <div class="w-2 h-2 bg-slate-900 rotate-45 -mt-1"></div>
                             </div>
                           </div>
@@ -2539,6 +2591,23 @@ interface CampusDisponible extends Campus {
                     <i class="pi pi-info-circle text-indigo-600 text-base mt-0.5"></i>
                     <span>La lista se consulta directamente del SEA. Puedes volver a generar {{ evaluacionCartillas.modalidad === 'PRESENCIAL_SIN_CARTILLA' ? 'el PDF de la lista' : 'cualquiera de los dos PDF' }} para obtener la información actualizada. Cada documento tiene su propia confirmación de impresión.</span>
                   </div>
+                  @if (mostrarSeleccionRezagados() && (evaluacionCartillas.cantidadReprogramadosAgendados || 0) > 0) {
+                    <div class="rounded-2xl border border-sky-300 bg-sky-50/80 p-3.5 text-xs text-sky-950 flex flex-wrap items-center justify-between gap-2">
+                      <div class="flex items-start gap-2.5">
+                        <i class="pi pi-calendar-clock text-sky-700 text-base mt-0.5"></i>
+                        <div>
+                          <div class="font-black">Agenda programada por Dirección de Carrera: {{ evaluacionCartillas.proximaFechaReprogramada }} · {{ evaluacionCartillas.proximoHorarioReprogramado }}</div>
+                          <div class="text-[11px] text-sky-800">Los {{ evaluacionCartillas.cantidadReprogramadosAgendados }} estudiante(s) agendado(s) fueron pre-seleccionados automáticamente en la tabla inferior.</div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        (click)="aplicarSeleccionAgendadosRezagados()"
+                        class="px-2.5 py-1 rounded-lg bg-sky-700 hover:bg-sky-800 text-white text-[10px] font-black cursor-pointer">
+                        Re-marcar Agendados
+                      </button>
+                    </div>
+                  }
                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
                      <div class="rounded-xl border border-border bg-muted/40 p-3"><span class="block text-[10px] uppercase font-bold text-muted-foreground">Estudiantes</span><strong class="text-lg text-foreground">{{ preparacion.totalCartillas }}</strong></div>
                      @if (evaluacionCartillas.modalidad === 'PRESENCIAL_CARTILLA') {
@@ -2689,7 +2758,7 @@ interface CampusDisponible extends Campus {
                             min="1"
                             max="200"
                             [ngModel]="rezagadosCantidadPreguntas()"
-                            (ngModelChange)="rezagadosCantidadPreguntas.set($event || 60)"
+                            (ngModelChange)="rezagadosCantidadPreguntas.set($event || 30)"
                             class="w-16 rounded-lg border border-amber-300 bg-white px-2 py-1 text-xs font-black text-center" />
                         </label>
                       </div>
@@ -5369,6 +5438,8 @@ interface CampusDisponible extends Campus {
                             <td class="p-2.5 text-center">
                               @if (est.origen === 'ESCRITO_REZAGADO') {
                                 <span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-amber-100 text-amber-900 border border-amber-300">Escrito OMR</span>
+                              } @else if (est.origen === 'AGENDADO_DIRECCION') {
+                                <span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-sky-100 text-sky-900 border border-sky-300">Agendado Dir.</span>
                               } @else {
                                 <span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-blue-100 text-blue-900 border border-blue-300">Oral Reprog.</span>
                               }
@@ -5381,7 +5452,7 @@ interface CampusDisponible extends Campus {
                               }
                             </td>
                             <td class="p-2.5 text-[11px] text-muted-foreground">
-                              <div>{{ est.fechaExamenReprogramado || (est.fechaGeneracionRezagado ? formatearFechaHoraAuditoria(est.fechaGeneracionRezagado) : '—') }}</div>
+                              <div>{{ est.fechaProgramada ? (est.fechaProgramada + (est.horarioProgramado ? ' · ' + est.horarioProgramado : '')) : (est.fechaExamenReprogramado || (est.fechaGeneracionRezagado ? formatearFechaHoraAuditoria(est.fechaGeneracionRezagado) : '—')) }}</div>
                               @if (est.generadoPor) {
                                 <div class="text-[10px] font-mono">Por: {{ est.generadoPor }}</div>
                               }
@@ -5394,6 +5465,8 @@ interface CampusDisponible extends Campus {
                                 <span class="px-2 py-0.5 rounded text-[9px] font-black"
                                       [class.bg-emerald-100]="est.estadoCalificacion === 'APROBADO'"
                                       [class.text-emerald-800]="est.estadoCalificacion === 'APROBADO'"
+                                      [class.bg-sky-100]="est.estadoCalificacion === 'AGENDADO'"
+                                      [class.text-sky-800]="est.estadoCalificacion === 'AGENDADO'"
                                       [class.bg-amber-100]="est.estadoCalificacion === 'REPROBADO' || est.estadoCalificacion === 'PENDIENTE'"
                                       [class.text-amber-800]="est.estadoCalificacion === 'REPROBADO' || est.estadoCalificacion === 'PENDIENTE'"
                                       [class.bg-rose-100]="est.estadoCalificacion === 'ANULADO'"
@@ -5421,6 +5494,20 @@ interface CampusDisponible extends Campus {
           </div>
         </div>
       }
+
+      <!-- MODAL: AGENDAR EXAMEN REPROGRAMADO (DIRECTOR / EVALUACIONES) -->
+      <app-agendar-reprogramacion-modal
+        [visible]="dialogAgendarReprogramacion()"
+        [rolExamenId]="evaluacionParaAgendarReprogramacion()?.id || ''"
+        [materiaCodigo]="evaluacionParaAgendarReprogramacion()?.codigo || ''"
+        [materiaNombre]="evaluacionParaAgendarReprogramacion()?.materia || ''"
+        [grupo]="evaluacionParaAgendarReprogramacion()?.grupo || ''"
+        [tipoParcial]="evaluacionParaAgendarReprogramacion()?.tipo || ''"
+        [fechaOriginal]="evaluacionParaAgendarReprogramacion()?.fecha || ''"
+        [puedeEditarAgenda]="esDirectorCarrera() || esAdministradorSistema() || esResponsableEvaluaciones()"
+        [puedeEditarFechaHora]="esAdministradorSistema()"
+        (closed)="cerrarModalAgendarReprogramacion()"
+        (changed)="alCambiarAgendaReprogramacion()" />
 
       <!-- Toast Notificación -->
       @if (toastMessage()) {
@@ -5465,11 +5552,11 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
   public cargandoCarreras = signal<boolean>(false);
   public cargandoCampus = signal<boolean>(false);
 
-  // Rezagados: selección de estudiantes y generación de nuevas variantes (Examen Final con cartilla ya generado)
+  // Rezagados: selección de estudiantes y generación de nuevas variantes (parciales y final con cartilla ya generado)
   public readonly mostrarSeleccionRezagados = computed<boolean>(() => {
     const item = this.evaluacionSeleccionadaCartillas();
     if (!item || item.modalidad !== 'PRESENCIAL_CARTILLA') return false;
-    if (this.resolverClaveParcial(item.tipo) !== 'FINAL') return false;
+    if (this.resolverClaveParcial(item.tipo) === '2DA_INSTANCIA') return false;
     if (!['Generado', 'Impreso', 'Entregado', 'Devuelto', 'Pendiente de notas', 'Calificado', 'Confirmado'].includes(item.etapa)) {
       return false;
     }
@@ -5530,6 +5617,13 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
                       ? { ...ev, cantidadRezagados: rez.length, tieneRezagados: rez.length > 0 }
                       : ev
                   ))
+                });
+                this._rolService.obtenerPorId(evalItem.id).subscribe({
+                  next: rolActualizado => {
+                    const uiActualizado = this._mapearRolResponseA_UI(rolActualizado);
+                    this.evaluaciones.update(lista => lista.map(ev => ev.id === evalItem.id ? uiActualizado : ev));
+                    this.evaluacionSeleccionadaCartillas.set(uiActualizado);
+                  }
                 });
               } else if (estado?.estado && estado.estado.startsWith('ERROR')) {
                 clearInterval(poll);
@@ -5636,13 +5730,19 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
   // Multi-Selección de Estados
   public estadosSeleccionados = signal<string[]>([]);
   public soloConRezagados = signal<boolean>(false);
+  public soloConAgendaReprogramada = signal<boolean>(false);
   public dialogDetalleRezagados = signal<boolean>(false);
   public evaluacionSeleccionadaRezagados = signal<EvaluacionItemUI | null>(null);
   public estudiantesRezagadosDetalle = signal<EstudianteRezagadoDto[]>([]);
   public cargandoDetalleRezagados = signal<boolean>(false);
+  public dialogAgendarReprogramacion = signal<boolean>(false);
+  public evaluacionParaAgendarReprogramacion = signal<EvaluacionItemUI | null>(null);
 
   public totalEvaluacionesConRezagados = computed(() =>
     this.evaluaciones().filter(e => e.tieneRezagados === true).length
+  );
+  public totalEvaluacionesConAgendaReprogramada = computed(() =>
+    this.evaluaciones().filter(e => (e.cantidadReprogramadosAgendados || 0) > 0).length
   );
 
   public readonly listaEtapas: string[] = [
@@ -6127,12 +6227,22 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
       list = list.filter(e => e.tieneRezagados === true);
     }
 
+    if (this.soloConAgendaReprogramada()) {
+      list = list.filter(e => (e.cantidadReprogramadosAgendados || 0) > 0);
+    }
+
     if (this.filtroFechaInicio || this.filtroFechaFin) {
       list = list.filter(e => {
-        if (!e.fecha) return true;
-        const desdeValido = !this.filtroFechaInicio || e.fecha >= this.filtroFechaInicio;
-        const hastaValido = !this.filtroFechaFin || e.fecha <= this.filtroFechaFin;
-        return desdeValido && hastaValido;
+        const fechaOriginalEnRango = !e.fecha
+          || ((!this.filtroFechaInicio || e.fecha >= this.filtroFechaInicio)
+              && (!this.filtroFechaFin || e.fecha <= this.filtroFechaFin));
+        if (fechaOriginalEnRango) return true;
+        return (e.reprogramacionesAgendadas || []).some((ag: any) =>
+          (ag.estado === 'PROGRAMADO' || ag.estado === 'GENERADO')
+          && ag.fechaReprogramada
+          && (!this.filtroFechaInicio || ag.fechaReprogramada >= this.filtroFechaInicio)
+          && (!this.filtroFechaFin || ag.fechaReprogramada <= this.filtroFechaFin)
+        );
       });
     }
 
@@ -6549,7 +6659,11 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
       snapshotEntregaEstudiantesJson: rol.snapshotEntregaEstudiantesJson,
       conciliacionDevolucionJson: rol.conciliacionDevolucionJson,
       cantidadRezagados: rol.cantidadRezagados ?? 0,
-      tieneRezagados: rol.tieneRezagados === true
+      tieneRezagados: rol.tieneRezagados === true,
+      cantidadReprogramadosAgendados: rol.cantidadReprogramadosAgendados ?? 0,
+      proximaFechaReprogramada: rol.proximaFechaReprogramada,
+      proximoHorarioReprogramado: rol.proximoHorarioReprogramado,
+      reprogramacionesAgendadas: rol.reprogramacionesAgendadas ?? []
     };
   }
 
@@ -6835,7 +6949,7 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
     this.limpiarSeleccionRezagados();
     this.pdfRezagadosGeneradoPath.set(null);
     this.rezagadosCantidadVariantes.set(1);
-    this.rezagadosCantidadPreguntas.set(60);
+    this.rezagadosCantidadPreguntas.set(this._resolverPreguntasPorDefectoParcial(item));
     this.evaluacionSeleccionadaCartillas.set(item);
     this.loteCartillasActual.set(null);
     this.cargandoCartillas.set(true);
@@ -6844,6 +6958,7 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
         this.loteCartillasActual.set(preparacion);
         this.estadoMarcas.update(estados => ({ ...estados, [item.id]: preparacion.estadoImpresion }));
         this.estadoListas.update(estados => ({ ...estados, [item.id]: preparacion.estadoImpresionLista }));
+        this.aplicarSeleccionAgendadosRezagados(item, preparacion);
         this.cargandoCartillas.set(false);
       },
       error: () => {
@@ -7274,10 +7389,69 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
   public seleccionarTodosLosEstados(): void {
     this.estadosSeleccionados.set([]);
     this.soloConRezagados.set(false);
+    this.soloConAgendaReprogramada.set(false);
   }
 
   public toggleSoloConRezagados(): void {
     this.soloConRezagados.update(actual => !actual);
+  }
+
+  public toggleSoloConAgendaReprogramada(): void {
+    this.soloConAgendaReprogramada.update(actual => !actual);
+  }
+
+  public puedeAbrirAgendaReprogramacion(item: EvaluacionItemUI): boolean {
+    if (!(this.esDirectorCarrera() || this.esAdministradorSistema() || this.esResponsableEvaluaciones() || this.esPersonalEvaluaciones())) {
+      return false;
+    }
+    if (this.resolverClaveParcial(item.tipo) === '2DA_INSTANCIA') return false;
+    return ['Generado', 'Impreso', 'Entregado', 'Devuelto', 'Pendiente de notas', 'Calificado', 'Confirmado'].includes(item.etapa);
+  }
+
+  public abrirModalAgendarReprogramacion(item: EvaluacionItemUI): void {
+    this.evaluacionParaAgendarReprogramacion.set(item);
+    this.dialogAgendarReprogramacion.set(true);
+  }
+
+  public cerrarModalAgendarReprogramacion(): void {
+    this.dialogAgendarReprogramacion.set(false);
+    this.evaluacionParaAgendarReprogramacion.set(null);
+  }
+
+  public alCambiarAgendaReprogramacion(): void {
+    this._mostrarToast('Agenda de examen reprogramado actualizada.');
+    this._cargarEvaluaciones();
+  }
+
+  public aplicarSeleccionAgendadosRezagados(
+    itemArg?: EvaluacionItemUI | null,
+    prepArg?: PreparacionCartillasOmr | null
+  ): void {
+    const item = itemArg ?? this.evaluacionSeleccionadaCartillas();
+    const preparacion = prepArg ?? this.loteCartillasActual();
+    if (!item || !preparacion || !this.mostrarSeleccionRezagados()) return;
+    const codigosDisponibles = new Set((preparacion.estudiantes || []).map(e => e.codigoEstudiante));
+    const preseleccion = new Set<string>();
+    for (const ag of (item.reprogramacionesAgendadas || [])) {
+      if (ag?.estado !== 'PROGRAMADO') continue;
+      for (const est of (ag.estudiantes || [])) {
+        if (est?.codigoEstudiante && est.estadoIndividual === 'PROGRAMADO' && codigosDisponibles.has(est.codigoEstudiante)) {
+          preseleccion.add(est.codigoEstudiante);
+        }
+      }
+    }
+    if (preseleccion.size > 0) {
+      this.estudiantesSeleccionadosRezagados.set(preseleccion);
+    }
+  }
+
+  private _resolverPreguntasPorDefectoParcial(item: EvaluacionItemUI): number {
+    const clave = this.resolverClaveParcial(item.tipo);
+    const est = this._configuracionEvaluaciones.configuracion()?.estructuraPreguntas?.[clave];
+    if (est?.totalPreguntas && est.totalPreguntas > 0) {
+      return est.totalPreguntas;
+    }
+    return clave === 'FINAL' ? 60 : 30;
   }
 
   public abrirModalDetalleRezagados(item: EvaluacionItemUI): void {

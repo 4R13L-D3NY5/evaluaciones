@@ -82,6 +82,8 @@ class OmrProcesamientoServiceTest {
     private PatronOmrPdfService patronOmrPdfService;
     @Mock
     private PoliticaTiempoEvaluacionesService politicaTiempoEvaluacionesService;
+    @Mock
+    private ReprogramacionAgendaSyncService reprogramacionAgendaSyncService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private OmrProcesamientoService service;
@@ -106,7 +108,8 @@ class OmrProcesamientoServiceTest {
                 loteCartillasRepository,
                 cifradoService,
                 patronOmrPdfService,
-                politicaTiempoEvaluacionesService
+                politicaTiempoEvaluacionesService,
+                reprogramacionAgendaSyncService
         );
 
         rolId = UUID.randomUUID().toString();

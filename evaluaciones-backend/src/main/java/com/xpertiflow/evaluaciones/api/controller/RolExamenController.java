@@ -175,4 +175,55 @@ public class RolExamenController {
         rolExamenService.guardarConciliacionDevolucion(id, payload.get("conciliacionJson"));
         return ResponseEntity.ok().build();
     }
+
+    @GetMapping("/{id}/reprogramaciones")
+    @PreAuthorize("@accesoAcademicoService.puedeAccederRol(#id, authentication)")
+    @Operation(summary = "Listar agendas de exámenes reprogramados de un rol")
+    public ResponseEntity<List<com.xpertiflow.evaluaciones.api.dto.ReprogramacionProgramadaDto>> listarReprogramaciones(
+            @PathVariable String id,
+            Authentication authentication) {
+        return ResponseEntity.ok(rolExamenService.listarReprogramaciones(id, authentication));
+    }
+
+    @GetMapping("/{id}/estudiantes-reprogramables")
+    @PreAuthorize("@accesoAcademicoService.puedeProgramarReprogramacion(#id, authentication)")
+    @Operation(summary = "Listar estudiantes del grupo con su estado actual para programar reprogramación")
+    public ResponseEntity<List<com.xpertiflow.evaluaciones.api.dto.EstudianteReprogramableDto>> listarEstudiantesReprogramables(
+            @PathVariable String id,
+            Authentication authentication) {
+        return ResponseEntity.ok(rolExamenService.listarEstudiantesReprogramables(id, authentication));
+    }
+
+    @PostMapping("/{id}/reprogramaciones")
+    @PreAuthorize("@accesoAcademicoService.puedeProgramarReprogramacion(#id, authentication)")
+    @Operation(summary = "Programar fecha, hora y estudiantes para un examen reprogramado")
+    public ResponseEntity<com.xpertiflow.evaluaciones.api.dto.ReprogramacionProgramadaDto> programarReprogramacion(
+            @PathVariable String id,
+            @Valid @RequestBody com.xpertiflow.evaluaciones.api.dto.ReprogramacionProgramadaRequestDto dto,
+            Authentication authentication) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(rolExamenService.programarReprogramacion(id, dto, authentication));
+    }
+
+    @PutMapping("/{id}/reprogramaciones/{reprogId}")
+    @PreAuthorize("@accesoAcademicoService.puedeProgramarReprogramacion(#id, authentication)")
+    @Operation(summary = "Actualizar una agenda de examen reprogramado en estado PROGRAMADO")
+    public ResponseEntity<com.xpertiflow.evaluaciones.api.dto.ReprogramacionProgramadaDto> actualizarReprogramacion(
+            @PathVariable String id,
+            @PathVariable Long reprogId,
+            @Valid @RequestBody com.xpertiflow.evaluaciones.api.dto.ReprogramacionProgramadaRequestDto dto,
+            Authentication authentication) {
+        return ResponseEntity.ok(rolExamenService.actualizarReprogramacion(id, reprogId, dto, authentication));
+    }
+
+    @DeleteMapping("/{id}/reprogramaciones/{reprogId}")
+    @PreAuthorize("@accesoAcademicoService.puedeProgramarReprogramacion(#id, authentication)")
+    @Operation(summary = "Cancelar una agenda de examen reprogramado aún no generado")
+    public ResponseEntity<Void> cancelarReprogramacion(
+            @PathVariable String id,
+            @PathVariable Long reprogId,
+            Authentication authentication) {
+        rolExamenService.cancelarReprogramacion(id, reprogId, authentication);
+        return ResponseEntity.noContent().build();
+    }
 }

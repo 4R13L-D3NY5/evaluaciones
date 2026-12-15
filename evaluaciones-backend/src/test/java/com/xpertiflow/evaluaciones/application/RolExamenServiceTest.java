@@ -19,6 +19,7 @@ import com.xpertiflow.evaluaciones.domain.repository.HistorialVerificacionReposi
 import com.xpertiflow.evaluaciones.domain.repository.ExamenVarianteRepository;
 import com.xpertiflow.evaluaciones.domain.repository.CalificacionOmrRepository;
 import com.xpertiflow.evaluaciones.domain.repository.MapeoEstudianteVarianteRepository;
+import com.xpertiflow.evaluaciones.domain.repository.ReprogramacionProgramadaRepository;
 import com.xpertiflow.evaluaciones.domain.repository.SalaExamenVirtualRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.xpertiflow.evaluaciones.infrastructure.gateway.UnitepcGatewayClient;
@@ -76,6 +77,8 @@ class RolExamenServiceTest {
     @Mock
     private CalificacionOmrRepository calificacionOmrRepository;
     @Mock
+    private ReprogramacionProgramadaRepository reprogramacionProgramadaRepository;
+    @Mock
     private ConfiguracionEvaluacionesService configuracionEvaluacionesService;
     @Mock
     private ObjectMapper objectMapper;
@@ -84,7 +87,7 @@ class RolExamenServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new RolExamenService(rolExamenRepository, auditoriaRepository, bancoPreguntasRepository, documentoSinCartillaRepository, verificacionExamenRepository, historialVerificacionRepository, mapper, unitepcGatewayClient, accesoAcademicoService, verificacionPoliticaService, politicaTiempoEvaluacionesService, salaVirtualRepository, varianteRepository, mapeoRepository, calificacionOmrRepository, configuracionEvaluacionesService, objectMapper);
+        service = new RolExamenService(rolExamenRepository, auditoriaRepository, bancoPreguntasRepository, documentoSinCartillaRepository, verificacionExamenRepository, historialVerificacionRepository, mapper, unitepcGatewayClient, accesoAcademicoService, verificacionPoliticaService, politicaTiempoEvaluacionesService, salaVirtualRepository, varianteRepository, mapeoRepository, calificacionOmrRepository, reprogramacionProgramadaRepository, configuracionEvaluacionesService, objectMapper);
     }
 
     @Test
@@ -790,5 +793,233 @@ class RolExamenServiceTest {
         assertThat(lista.get(1).getCodigoEstudiante()).isEqualTo("1112944");
         assertThat(lista.get(1).getOrigen()).isEqualTo("ORAL_REPROGRAMADO");
         assertThat(lista.get(1).getSincronizadoSea()).isTrue();
+    }
+
+    @Test
+    void programarReprogramacion_creaAgendaConEstudiantesYRegistraAuditoriaParaFinalYParciales() {
+        LocalDate fechaOriginal = LocalDate.now().minusDays(1);
+        LocalDate fechaAgenda = LocalDate.now().plusDays(2);
+        RolExamen rol = RolExamen.builder()
+                .id("ROL-PROG-1")
+                .tipoParcial(com.xpertiflow.evaluaciones.domain.enums.TipoParcial.PRIMER_PARCIAL)
+                .estadoFlujo(EstadoFlujo.GENERADO)
+                .fecha(fechaOriginal)
+                .build();
+        Authentication auth = org.mockito.Mockito.mock(Authentication.class);
+        when(auth.getName()).thenReturn("director.sistemas");
+        when(rolExamenRepository.findById("ROL-PROG-1")).thenReturn(Optional.of(rol));
+        when(accesoAcademicoService.puedeAcceder(rol, auth)).thenReturn(true);
+        when(reprogramacionProgramadaRepository.save(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> {
+                    com.xpertiflow.evaluaciones.domain.entity.ReprogramacionProgramada ag = inv.getArgument(0);
+                    ag.setId(42L);
+                    return ag;
+                });
+
+        var req = com.xpertiflow.evaluaciones.api.dto.ReprogramacionProgramadaRequestDto.builder()
+                .fechaReprogramada(fechaAgenda)
+                .horario("10:00 - 11:30")
+                .aula("Aula 301")
+                .observacion("Justificativo médico")
+                .estudiantes(List.of(
+                        com.xpertiflow.evaluaciones.api.dto.ReprogramacionProgramadaRequestDto.EstudianteSeleccionado.builder()
+                                .codigoEstudiante("1112475")
+                                .nombreCompleto("SAAVEDRA DIEGO")
+                                .motivo("Reposo")
+                                .build(),
+                        com.xpertiflow.evaluaciones.api.dto.ReprogramacionProgramadaRequestDto.EstudianteSeleccionado.builder()
+                                .codigoEstudiante("1112475")
+                                .nombreCompleto("SAAVEDRA DIEGO")
+                                .build()
+                ))
+                .build();
+
+        var res = service.programarReprogramacion("ROL-PROG-1", req, auth);
+
+        assertThat(res.getId()).isEqualTo(42L);
+        assertThat(res.getEstado()).isEqualTo("PROGRAMADO");
+        assertThat(res.getFechaReprogramada()).isEqualTo(fechaAgenda);
+        assertThat(res.getHorario()).isEqualTo("10:00 - 11:30");
+        assertThat(res.getProgramadoPor()).isEqualTo("director.sistemas");
+        assertThat(res.getEstudiantes()).hasSize(1);
+        assertThat(res.getEstudiantes().get(0).getCodigoEstudiante()).isEqualTo("1112475");
+        verify(auditoriaRepository).save(org.mockito.ArgumentMatchers.any(AuditoriaEvaluacion.class));
+    }
+
+    @Test
+    void programarReprogramacion_rechazaSegundaInstanciaYFechaPasada() {
+        RolExamen rol2da = RolExamen.builder()
+                .id("ROL-2I")
+                .tipoParcial(com.xpertiflow.evaluaciones.domain.enums.TipoParcial.SEGUNDA_INSTANCIA)
+                .estadoFlujo(EstadoFlujo.GENERADO)
+                .build();
+        when(rolExamenRepository.findById("ROL-2I")).thenReturn(Optional.of(rol2da));
+
+        var req = com.xpertiflow.evaluaciones.api.dto.ReprogramacionProgramadaRequestDto.builder()
+                .fechaReprogramada(LocalDate.now().plusDays(1))
+                .horario("08:00 - 09:30")
+                .estudiantes(List.of(com.xpertiflow.evaluaciones.api.dto.ReprogramacionProgramadaRequestDto.EstudianteSeleccionado.builder()
+                        .codigoEstudiante("1112475").build()))
+                .build();
+
+        assertThatThrownBy(() -> service.programarReprogramacion("ROL-2I", req, null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("2da Instancia");
+
+        RolExamen rolFinal = RolExamen.builder()
+                .id("ROL-FIN")
+                .tipoParcial(com.xpertiflow.evaluaciones.domain.enums.TipoParcial.FINAL)
+                .estadoFlujo(EstadoFlujo.GENERADO)
+                .fecha(LocalDate.now().minusDays(3))
+                .build();
+        when(rolExamenRepository.findById("ROL-FIN")).thenReturn(Optional.of(rolFinal));
+        req.setFechaReprogramada(LocalDate.now().minusDays(1));
+
+        assertThatThrownBy(() -> service.programarReprogramacion("ROL-FIN", req, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("anterior a la fecha actual");
+    }
+
+    @Test
+    void cancelarReprogramacion_rechazaSiYaFueGeneradoOEstadoAvanzado() {
+        RolExamen rol = RolExamen.builder()
+                .id("ROL-FIN-2")
+                .tipoParcial(com.xpertiflow.evaluaciones.domain.enums.TipoParcial.FINAL)
+                .estadoFlujo(EstadoFlujo.GENERADO)
+                .build();
+        var ag = com.xpertiflow.evaluaciones.domain.entity.ReprogramacionProgramada.builder()
+                .id(99L)
+                .rolExamenId("ROL-FIN-2")
+                .estado("GENERADO")
+                .build();
+        Authentication authAdmin = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                "admin", "n/a",
+                List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMINISTRADOR_SISTEMA")));
+        when(rolExamenRepository.findById("ROL-FIN-2")).thenReturn(Optional.of(rol));
+        when(accesoAcademicoService.puedeAcceder(rol, authAdmin)).thenReturn(true);
+        when(reprogramacionProgramadaRepository.findWithEstudiantesById(99L)).thenReturn(Optional.of(ag));
+
+        assertThatThrownBy(() -> service.cancelarReprogramacion("ROL-FIN-2", 99L, authAdmin))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("ya fue generado o calificado");
+
+        Authentication authDir = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                "dir.sis", "n/a",
+                List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_DIRECTOR_CARRERA")));
+        assertThatThrownBy(() -> service.cancelarReprogramacion("ROL-FIN-2", 99L, authDir))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class)
+                .hasMessageContaining("solo el Administrador");
+    }
+
+    @Test
+    void listarEstudiantesRezagados_incluyeAgendadosPendientesDeDireccion() {
+        RolExamen rol = RolExamen.builder()
+                .id("ROL-AG-1")
+                .estadoFlujo(EstadoFlujo.GENERADO)
+                .modalidad(ModalidadExamen.PRESENCIAL_CARTILLA)
+                .build();
+        when(rolExamenRepository.findById("ROL-AG-1")).thenReturn(Optional.of(rol));
+        when(mapeoRepository.findByRolExamenIdAndEsRezagadoTrue("ROL-AG-1")).thenReturn(List.of());
+        when(calificacionOmrRepository.findByRolExamenIdOrderByCodigoEstudianteAsc("ROL-AG-1")).thenReturn(List.of());
+
+        var ag = com.xpertiflow.evaluaciones.domain.entity.ReprogramacionProgramada.builder()
+                .id(10L)
+                .rolExamenId("ROL-AG-1")
+                .fechaReprogramada(LocalDate.now().plusDays(1))
+                .horario("14:00 - 15:30")
+                .estado("PROGRAMADO")
+                .programadoPor("dir.sistemas")
+                .estudiantes(List.of(
+                        com.xpertiflow.evaluaciones.domain.entity.ReprogramacionEstudiante.builder()
+                                .codigoEstudiante("1113004")
+                                .nombreCompleto("CRUZ PAOLA")
+                                .motivo("Viaje oficial")
+                                .estadoIndividual("PROGRAMADO")
+                                .build()
+                ))
+                .build();
+        when(reprogramacionProgramadaRepository.findByRolExamenIdAndEstadoNotOrderByFechaReprogramadaAscIdAsc("ROL-AG-1", "CANCELADO"))
+                .thenReturn(List.of(ag));
+
+        var lista = service.listarEstudiantesRezagados("ROL-AG-1", null);
+
+        assertThat(lista).hasSize(1);
+        assertThat(lista.get(0).getOrigen()).isEqualTo("AGENDADO_DIRECCION");
+        assertThat(lista.get(0).getEstadoCalificacion()).isEqualTo("AGENDADO");
+        assertThat(lista.get(0).getHorarioProgramado()).isEqualTo("14:00 - 15:30");
+    }
+
+    @Test
+    void actualizarReprogramacion_permiteQuitarPreseleccionadosYAgregarNuevosEnEstadoProgramado() {
+        LocalDate fechaOriginal = LocalDate.now().minusDays(2);
+        LocalDate fechaAgendada = LocalDate.now().plusDays(1);
+        RolExamen rol = RolExamen.builder()
+                .id("ROL-UPD-1")
+                .tipoParcial(com.xpertiflow.evaluaciones.domain.enums.TipoParcial.FINAL)
+                .estadoFlujo(EstadoFlujo.GENERADO)
+                .fecha(fechaOriginal)
+                .build();
+        var est1 = com.xpertiflow.evaluaciones.domain.entity.ReprogramacionEstudiante.builder()
+                .id(1L).codigoEstudiante("1112475").nombreCompleto("SAAVEDRA DIEGO").motivo("Anterior").estadoIndividual("PROGRAMADO").build();
+        var est2 = com.xpertiflow.evaluaciones.domain.entity.ReprogramacionEstudiante.builder()
+                .id(2L).codigoEstudiante("1112944").nombreCompleto("NINA JHON").estadoIndividual("PROGRAMADO").build();
+        var ag = com.xpertiflow.evaluaciones.domain.entity.ReprogramacionProgramada.builder()
+                .id(77L)
+                .rolExamenId("ROL-UPD-1")
+                .fechaReprogramada(fechaAgendada)
+                .horario("08:30 - 10:00")
+                .estado("PROGRAMADO")
+                .programadoPor("dir.sis")
+                .estudiantes(new java.util.ArrayList<>(List.of(est1, est2)))
+                .build();
+        est1.setReprogramacion(ag);
+        est2.setReprogramacion(ag);
+
+        Authentication authDirector = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                "dir.sis", "n/a",
+                List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_DIRECTOR_CARRERA")));
+        when(rolExamenRepository.findById("ROL-UPD-1")).thenReturn(Optional.of(rol));
+        when(accesoAcademicoService.puedeAcceder(rol, authDirector)).thenReturn(true);
+        when(reprogramacionProgramadaRepository.findWithEstudiantesById(77L)).thenReturn(Optional.of(ag));
+        when(reprogramacionProgramadaRepository.save(ag)).thenReturn(ag);
+
+        var reqMismaFechaHora = com.xpertiflow.evaluaciones.api.dto.ReprogramacionProgramadaRequestDto.builder()
+                .fechaReprogramada(fechaAgendada)
+                .horario("08:30 - 10:00")
+                .estudiantes(List.of(
+                        com.xpertiflow.evaluaciones.api.dto.ReprogramacionProgramadaRequestDto.EstudianteSeleccionado.builder()
+                                .codigoEstudiante("1112475").nombreCompleto("SAAVEDRA DIEGO").motivo("Observación actualizada").build(),
+                        com.xpertiflow.evaluaciones.api.dto.ReprogramacionProgramadaRequestDto.EstudianteSeleccionado.builder()
+                                .codigoEstudiante("1113004").nombreCompleto("CRUZ PAOLA").motivo("Agregado después").build()
+                ))
+                .build();
+
+        var res = service.actualizarReprogramacion("ROL-UPD-1", 77L, reqMismaFechaHora, authDirector);
+
+        assertThat(res.getEstudiantes()).hasSize(2);
+        assertThat(res.getEstudiantes()).extracting("codigoEstudiante").containsExactly("1112475", "1113004");
+        assertThat(res.getEstudiantes().get(0).getId()).isEqualTo(1L);
+        assertThat(res.getEstudiantes().get(0).getMotivo()).isEqualTo("Observación actualizada");
+
+        // Director no puede modificar fecha ni horario tras el registro
+        var reqCambioHora = com.xpertiflow.evaluaciones.api.dto.ReprogramacionProgramadaRequestDto.builder()
+                .fechaReprogramada(fechaAgendada.plusDays(1))
+                .horario("10:00 - 11:30")
+                .estudiantes(reqMismaFechaHora.getEstudiantes())
+                .build();
+
+        assertThatThrownBy(() -> service.actualizarReprogramacion("ROL-UPD-1", 77L, reqCambioHora, authDirector))
+                .isInstanceOf(org.springframework.security.access.AccessDeniedException.class)
+                .hasMessageContaining("solo el Administrador");
+
+        // Administrador sí puede modificar fecha y horario mientras esté PROGRAMADO
+        Authentication authAdmin = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
+                "admin", "n/a",
+                List.of(new org.springframework.security.core.authority.SimpleGrantedAuthority("ROLE_ADMINISTRADOR_SISTEMA")));
+        when(accesoAcademicoService.puedeAcceder(rol, authAdmin)).thenReturn(true);
+
+        var resAdmin = service.actualizarReprogramacion("ROL-UPD-1", 77L, reqCambioHora, authAdmin);
+        assertThat(resAdmin.getFechaReprogramada()).isEqualTo(fechaAgendada.plusDays(1));
+        assertThat(resAdmin.getHorario()).isEqualTo("10:00 - 11:30");
     }
 }

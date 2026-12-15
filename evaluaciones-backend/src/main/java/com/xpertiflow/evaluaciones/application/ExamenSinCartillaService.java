@@ -66,6 +66,7 @@ public class ExamenSinCartillaService {
     private final BancoCifradoService cifradoService;
     private final ReporteNotasSinCartillaPdfService reporteNotasPdfService;
     private final AuditoriaEvaluacionRepository auditoriaRepository;
+    private final ReprogramacionAgendaSyncService reprogramacionAgendaSyncService;
     private final ObjectMapper objectMapper;
 
     @Transactional(readOnly = true)
@@ -345,6 +346,10 @@ public class ExamenSinCartillaService {
 
         NotaDocente guardada = notaRepository.save(nota);
 
+        if (reprogramacionAgendaSyncService != null) {
+            reprogramacionAgendaSyncService.marcarEstudianteCalificado(rolExamenId, codigo);
+        }
+
         try {
             Map<String, Object> auditoriaData = new LinkedHashMap<>();
             auditoriaData.put("accion", "REPROGRAMACION_EXAMEN_SIN_CARTILLA");
@@ -415,6 +420,10 @@ public class ExamenSinCartillaService {
         nota.setSincronizadoSeaPor(null);
 
         NotaDocente guardada = notaRepository.save(nota);
+
+        if (reprogramacionAgendaSyncService != null) {
+            reprogramacionAgendaSyncService.marcarEstudianteCalificado(rolExamenId, codigo);
+        }
 
         String usuario = usuarioAutenticado(authentication);
         try {
