@@ -57,7 +57,7 @@ public class SincronizacionNotasSeaService {
                         .codigoEstudiante(e.codigoEstudiante())
                         .studentOldCode(e.studentOldCode())
                         .nombreCompleto(e.nombreCompleto())
-                        .score((esSegundaInstancia && e.score() != null) ? Math.min(51, Math.max(0, e.score())) : e.score())
+                        .score(normalizarScore(e.score(), esSegundaInstancia))
                         .completado(null) // aún no enviado en esta ejecución
                         .observacion(e.observacion())
                         .esReprogramado(e.esReprogramado())
@@ -131,7 +131,7 @@ public class SincronizacionNotasSeaService {
 
         for (EstudianteCalculado calc : estudiantesCalculados) {
             if (calc.studentOldCode() != null && calc.score() != null) {
-                int scoreAEnviar = esSegundaInstancia ? Math.min(51, Math.max(0, calc.score())) : calc.score();
+                Integer scoreAEnviar = normalizarScore(calc.score(), esSegundaInstancia);
                 studentsInput.add(StudentOldCodeScoreInputDto.builder()
                         .studentOldCode(calc.studentOldCode())
                         .score(scoreAEnviar)
@@ -228,9 +228,7 @@ public class SincronizacionNotasSeaService {
                 observacionFinal = "Pendiente de evaluación (Omitido de la sincronización)";
             }
 
-            Integer scoreMostrado = (esSegundaInstancia && calc.score() != null)
-                    ? Math.min(51, Math.max(0, calc.score()))
-                    : calc.score();
+            Integer scoreMostrado = normalizarScore(calc.score(), esSegundaInstancia);
 
             detalleReporte.add(EstudianteSincronizadoDetalleDto.builder()
                     .codigoEstudiante(calc.codigoEstudiante())
@@ -542,6 +540,16 @@ public class SincronizacionNotasSeaService {
                         });
             }
         }
+    }
+
+    private Integer normalizarScore(Integer score, boolean esSegundaInstancia) {
+        if (score == null) {
+            return null;
+        }
+        if (esSegundaInstancia) {
+            return Math.min(51, Math.max(0, score));
+        }
+        return score;
     }
 
     private Integer parseScore(BigDecimal notaSobre100) {

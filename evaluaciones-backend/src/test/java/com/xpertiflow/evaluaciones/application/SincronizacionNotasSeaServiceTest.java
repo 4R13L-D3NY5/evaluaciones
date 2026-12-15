@@ -365,4 +365,125 @@ class SincronizacionNotasSeaServiceTest {
         assertEquals(0, reporteMasivo.getTotalGruposFallidos());
         assertEquals(1, reporteMasivo.getTotalEstudiantesSincronizados());
     }
+
+    @Test
+    @DisplayName("Debe generar vista previa en 2da Instancia sin NPE cuando existen estudiantes sin nota o ausentes")
+    void testObtenerVistaPrevia_SegundaInstanciaConAusentesYSinNota() {
+        rol.setTipoParcial(com.xpertiflow.evaluaciones.domain.enums.TipoParcial.SEGUNDA_INSTANCIA);
+        when(rolExamenRepository.findById(rolExamenId)).thenReturn(Optional.of(rol));
+
+        CalificacionOmr calAprobado = new CalificacionOmr();
+        calAprobado.setRolExamenId(rolExamenId);
+        calAprobado.setCodigoEstudiante("1113004");
+        calAprobado.setEstudianteNombreCompleto("CRUZ TICONA PAOLA");
+        calAprobado.setNotaSobre100(new BigDecimal("88.00"));
+        calAprobado.setEstadoCalificacion("CALIFICADO");
+
+        CalificacionOmr calAusente = new CalificacionOmr();
+        calAusente.setRolExamenId(rolExamenId);
+        calAusente.setCodigoEstudiante("1108137");
+        calAusente.setEstudianteNombreCompleto("ALVAREZ GOMEZ JUAN");
+        calAusente.setNotaSobre100(BigDecimal.ZERO);
+        calAusente.setEstadoCalificacion("AUSENTE");
+
+        when(calificacionOmrRepository.findByRolExamenIdOrderByCodigoEstudianteAsc(rolExamenId))
+                .thenReturn(List.of(calAprobado, calAusente));
+
+        StudentItemDto s1 = new StudentItemDto();
+        s1.setStudentCode("1113004");
+        s1.setFullName("CRUZ TICONA PAOLA");
+
+        StudentItemDto s2 = new StudentItemDto();
+        s2.setStudentCode("1108137");
+        s2.setFullName("ALVAREZ GOMEZ JUAN");
+
+        StudentItemDto s3SinCartilla = new StudentItemDto();
+        s3SinCartilla.setStudentCode("1109999");
+        s3SinCartilla.setFullName("MAMANI QUISPE LUCIA");
+
+        when(unitepcGatewayClient.getStudentsByGroup(groupId.toString()))
+                .thenReturn(List.of(s1, s2, s3SinCartilla));
+
+        SincronizacionNotasSeaReporteDto previa = service.obtenerVistaPrevia(rolExamenId, auth);
+
+        assertNotNull(previa);
+        assertEquals(3, previa.getTotalEstudiantes());
+        var est1 = previa.getEstudiantes().stream().filter(e -> "1113004".equals(e.getCodigoEstudiante())).findFirst().orElseThrow();
+        var est2 = previa.getEstudiantes().stream().filter(e -> "1108137".equals(e.getCodigoEstudiante())).findFirst().orElseThrow();
+        var est3 = previa.getEstudiantes().stream().filter(e -> "1109999".equals(e.getCodigoEstudiante())).findFirst().orElseThrow();
+
+        assertEquals(51, est1.getScore());
+        assertNull(est2.getScore());
+        assertNull(est3.getScore());
+    }
+
+    @Test
+    @DisplayName("Debe sincronizar 2da Instancia al SEA omitiendo ausentes y estudiantes sin nota sin lanzar NPE")
+    void testSincronizarNotasConSea_SegundaInstanciaConAusentesYSinNota() {
+        rol.setTipoParcial(com.xpertiflow.evaluaciones.domain.enums.TipoParcial.SEGUNDA_INSTANCIA);
+        when(rolExamenRepository.findById(rolExamenId)).thenReturn(Optional.of(rol));
+
+        CalificacionOmr calEvaluado = new CalificacionOmr();
+        calEvaluado.setRolExamenId(rolExamenId);
+        calEvaluado.setCodigoEstudiante("5178397");
+        calEvaluado.setEstudianteNombreCompleto("QUISPE MAMANI LUIS");
+        calEvaluado.setNotaSobre100(new BigDecimal("74.00"));
+        calEvaluado.setEstadoCalificacion("CALIFICADO");
+
+        CalificacionOmr calAusente = new CalificacionOmr();
+        calAusente.setRolExamenId(rolExamenId);
+        calAusente.setCodigoEstudiante("4466316");
+        calAusente.setEstudianteNombreCompleto("RODRIGUEZ ANA");
+        calAusente.setNotaSobre100(BigDecimal.ZERO);
+        calAusente.setEstadoCalificacion("AUSENTE");
+
+        when(calificacionOmrRepository.findByRolExamenIdOrderByCodigoEstudianteAsc(rolExamenId))
+                .thenReturn(List.of(calEvaluado, calAusente));
+        when(calificacionOmrRepository.findByRolExamenIdAndCodigoEstudiante(rolExamenId, "5178397"))
+                .thenReturn(Optional.of(calEvaluado));
+
+        StudentItemDto s1 = new StudentItemDto();
+        s1.setStudentCode("5178397");
+        s1.setFullName("QUISPE MAMANI LUIS");
+
+        StudentItemDto s2 = new StudentItemDto();
+        s2.setStudentCode("4466316");
+        s2.setFullName("RODRIGUEZ ANA");
+
+        StudentItemDto s3NoRindio = new StudentItemDto();
+        s3NoRindio.setStudentCode("8004816");
+        s3NoRindio.setFullName("FLORES PEREZ MARCO");
+
+        when(unitepcGatewayClient.getStudentsByGroup(groupId.toString()))
+                .thenReturn(List.of(s1, s2, s3NoRindio));
+
+        ResearchSecondInstanceRegisterResponseDto resp1 = ResearchSecondInstanceRegisterResponseDto.builder()
+                .syllabusCourseId(syllabusId)
+                .oldCode(5178397L)
+                .completed(true)
+                .build();
+
+        when(unitepcGatewayClient.registerSecondInstances(any(ResearchSecondInstanceRegisterInputDto.class)))
+                .thenReturn(List.of(resp1));
+
+        SincronizacionNotasSeaReporteDto resultado = service.sincronizarNotasConSea(rolExamenId, auth);
+
+        assertNotNull(resultado);
+        assertEquals(3, resultado.getTotalEstudiantes());
+        assertEquals(1, resultado.getTotalExitosos());
+        assertEquals(0, resultado.getTotalFallidos());
+
+        ArgumentCaptor<ResearchSecondInstanceRegisterInputDto> captor = ArgumentCaptor.forClass(ResearchSecondInstanceRegisterInputDto.class);
+        verify(unitepcGatewayClient).registerSecondInstances(captor.capture());
+        assertEquals(1, captor.getValue().getStudents().size());
+        assertEquals(5178397L, captor.getValue().getStudents().get(0).getStudentOldCode());
+        assertEquals(51, captor.getValue().getStudents().get(0).getScore());
+
+        var estSinNota = resultado.getEstudiantes().stream()
+                .filter(e -> "8004816".equals(e.getCodigoEstudiante()))
+                .findFirst().orElseThrow();
+        assertNull(estSinNota.getScore());
+        assertTrue(estSinNota.getObservacion().contains("Pendiente"));
+        assertTrue(rol.getSincronizadoSea());
+    }
 }
