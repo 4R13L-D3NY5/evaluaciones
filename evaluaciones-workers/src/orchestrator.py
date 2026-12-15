@@ -330,6 +330,7 @@ def procesar_job(payload: dict[str, Any]) -> dict[str, Any]:
         "rolExamenId": rol_examen_id,
         "estado": "COMPLETADO",
         "modoRezagados": bool(payload.get("modoRezagados", False)),
+        "solicitadoPor": payload.get("solicitadoPor"),
         "mensaje": (
             f"Preparadas {len(mapeos_result)} evaluaciones virtuales y {len(variantes_result)} variantes sin PDF"
             if solo_virtual else

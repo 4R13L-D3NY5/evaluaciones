@@ -13,6 +13,7 @@ public class GeneracionTypstResultadoDto {
     private String mensaje;
     private Boolean modoPrevisualizacion;
     private Boolean modoRezagados;
+    private String solicitadoPor;
     private List<VarianteResultadoDto> variantes;
     private List<MapeoResultadoDto> mapeos;
 }

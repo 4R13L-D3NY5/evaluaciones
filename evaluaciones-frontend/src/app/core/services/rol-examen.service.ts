@@ -54,6 +54,24 @@ export interface RolExamenResponse {
   fechaRestablecimiento?: string;
   snapshotEntregaEstudiantesJson?: string;
   conciliacionDevolucionJson?: string;
+  cantidadRezagados?: number;
+  tieneRezagados?: boolean;
+}
+
+export interface EstudianteRezagadoDto {
+  codigoEstudiante: string;
+  nombreCompleto: string;
+  origen: 'ESCRITO_REZAGADO' | 'ORAL_REPROGRAMADO' | string;
+  letraVariante?: string | null;
+  fechaGeneracionRezagado?: string | null;
+  generadoPor?: string | null;
+  fechaExamenReprogramado?: string | null;
+  motivoReprogramacion?: string | null;
+  notaSobre60?: number | null;
+  notaSobre100?: number | null;
+  estadoCalificacion?: string | null;
+  sincronizadoSea?: boolean;
+  cuadernilloPdfPath?: string | null;
 }
 
 export interface RolExamenCreateRequest {
@@ -90,6 +108,24 @@ export interface RolExamenEstadoRequest {
   ipOrigen?: string;
   snapshotEntregaEstudiantesJson?: string;
   conciliacionDevolucionJson?: string;
+  cantidadRezagados?: number;
+  tieneRezagados?: boolean;
+}
+
+export interface EstudianteRezagadoDto {
+  codigoEstudiante: string;
+  nombreCompleto: string;
+  origen: 'ESCRITO_REZAGADO' | 'ORAL_REPROGRAMADO' | string;
+  letraVariante?: string | null;
+  fechaGeneracionRezagado?: string | null;
+  generadoPor?: string | null;
+  fechaExamenReprogramado?: string | null;
+  motivoReprogramacion?: string | null;
+  notaSobre60?: number | null;
+  notaSobre100?: number | null;
+  estadoCalificacion?: string | null;
+  sincronizadoSea?: boolean;
+  cuadernilloPdfPath?: string | null;
 }
 
 export interface EstudianteRegularizado {
@@ -365,5 +401,14 @@ export class RolExamenService {
   public consultarCuotasEstudiante(codigo: string): Observable<ConsultaCuotasEstudianteResponse> {
     const codLimpio = encodeURIComponent(codigo.trim());
     return this._http.get<ConsultaCuotasEstudianteResponse>(`/api/consulta-estudiante/${codLimpio}/cuotas`);
+  }
+
+  public obtenerRezagados(id: string): Observable<EstudianteRezagadoDto[]> {
+    return this._http.get<EstudianteRezagadoDto[]>(`${this._baseUrl}/${id}/rezagados`).pipe(
+      catchError(err => {
+        console.error(`[RolExamenService] Error al listar rezagados del rol ${id}:`, err);
+        return throwError(() => err);
+      })
+    );
   }
 }

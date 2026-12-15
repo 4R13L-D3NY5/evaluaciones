@@ -17,6 +17,7 @@ import com.xpertiflow.evaluaciones.domain.repository.RolExamenRepository;
 import com.xpertiflow.evaluaciones.domain.repository.VerificacionExamenRepository;
 import com.xpertiflow.evaluaciones.domain.repository.HistorialVerificacionRepository;
 import com.xpertiflow.evaluaciones.domain.repository.ExamenVarianteRepository;
+import com.xpertiflow.evaluaciones.domain.repository.CalificacionOmrRepository;
 import com.xpertiflow.evaluaciones.domain.repository.MapeoEstudianteVarianteRepository;
 import com.xpertiflow.evaluaciones.domain.repository.SalaExamenVirtualRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -73,6 +74,8 @@ class RolExamenServiceTest {
     @Mock
     private MapeoEstudianteVarianteRepository mapeoRepository;
     @Mock
+    private CalificacionOmrRepository calificacionOmrRepository;
+    @Mock
     private ConfiguracionEvaluacionesService configuracionEvaluacionesService;
     @Mock
     private ObjectMapper objectMapper;
@@ -81,7 +84,7 @@ class RolExamenServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new RolExamenService(rolExamenRepository, auditoriaRepository, bancoPreguntasRepository, documentoSinCartillaRepository, verificacionExamenRepository, historialVerificacionRepository, mapper, unitepcGatewayClient, accesoAcademicoService, verificacionPoliticaService, politicaTiempoEvaluacionesService, salaVirtualRepository, varianteRepository, mapeoRepository, configuracionEvaluacionesService, objectMapper);
+        service = new RolExamenService(rolExamenRepository, auditoriaRepository, bancoPreguntasRepository, documentoSinCartillaRepository, verificacionExamenRepository, historialVerificacionRepository, mapper, unitepcGatewayClient, accesoAcademicoService, verificacionPoliticaService, politicaTiempoEvaluacionesService, salaVirtualRepository, varianteRepository, mapeoRepository, calificacionOmrRepository, configuracionEvaluacionesService, objectMapper);
     }
 
     @Test
@@ -728,5 +731,64 @@ class RolExamenServiceTest {
 
         assertThat(rol.getEstadoFlujo()).isEqualTo(EstadoFlujo.CONFIRMADO);
         verify(auditoriaRepository).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void listarEstudiantesRezagados_consolidaEscritosYOralesSinDuplicados() {
+        RolExamen rol = RolExamen.builder()
+                .id("ROL-REZ-1")
+                .estadoFlujo(EstadoFlujo.CALIFICADO)
+                .modalidad(ModalidadExamen.PRESENCIAL_CARTILLA)
+                .build();
+        when(rolExamenRepository.findById("ROL-REZ-1")).thenReturn(Optional.of(rol));
+
+        com.xpertiflow.evaluaciones.domain.entity.MapeoEstudianteVariante mEscrito =
+                new com.xpertiflow.evaluaciones.domain.entity.MapeoEstudianteVariante();
+        mEscrito.setRolExamenId("ROL-REZ-1");
+        mEscrito.setCodigoEstudiante("1112475");
+        mEscrito.setNombres("DIEGO JAVIER");
+        mEscrito.setApellidoPaterno("SAAVEDRA");
+        mEscrito.setApellidoMaterno("");
+        mEscrito.setLetraVariante("D");
+        mEscrito.setEsRezagado(true);
+        mEscrito.setRezagadoGeneradoPor("admin");
+        when(mapeoRepository.findByRolExamenIdAndEsRezagadoTrue("ROL-REZ-1")).thenReturn(List.of(mEscrito));
+
+        com.xpertiflow.evaluaciones.domain.entity.CalificacionOmr cEscrito =
+                new com.xpertiflow.evaluaciones.domain.entity.CalificacionOmr();
+        cEscrito.setRolExamenId("ROL-REZ-1");
+        cEscrito.setCodigoEstudiante("1112475");
+        cEscrito.setEstudianteNombreCompleto("DIEGO JAVIER SAAVEDRA");
+        cEscrito.setLetraVariante("D");
+        cEscrito.setNotaSobre100(new java.math.BigDecimal("72.50"));
+        cEscrito.setEstadoCalificacion("APROBADO");
+        cEscrito.setEsReprogramado(true);
+        cEscrito.setSincronizadoSea(false);
+
+        com.xpertiflow.evaluaciones.domain.entity.CalificacionOmr cOral =
+                new com.xpertiflow.evaluaciones.domain.entity.CalificacionOmr();
+        cOral.setRolExamenId("ROL-REZ-1");
+        cOral.setCodigoEstudiante("1112944");
+        cOral.setEstudianteNombreCompleto("JHON JAIRO NINA");
+        cOral.setLetraVariante("A");
+        cOral.setNotaSobre100(new java.math.BigDecimal("65.00"));
+        cOral.setEstadoCalificacion("APROBADO");
+        cOral.setEsReprogramado(true);
+        cOral.setMotivoReprogramacion("Oral reprogramado autorizado");
+        cOral.setSincronizadoSea(true);
+
+        when(calificacionOmrRepository.findByRolExamenIdOrderByCodigoEstudianteAsc("ROL-REZ-1"))
+                .thenReturn(List.of(cEscrito, cOral));
+
+        var lista = service.listarEstudiantesRezagados("ROL-REZ-1", null);
+
+        assertThat(lista).hasSize(2);
+        assertThat(lista.get(0).getCodigoEstudiante()).isEqualTo("1112475");
+        assertThat(lista.get(0).getOrigen()).isEqualTo("ESCRITO_REZAGADO");
+        assertThat(lista.get(0).getLetraVariante()).isEqualTo("D");
+        assertThat(lista.get(0).getNotaSobre100()).isEqualByComparingTo("72.50");
+        assertThat(lista.get(1).getCodigoEstudiante()).isEqualTo("1112944");
+        assertThat(lista.get(1).getOrigen()).isEqualTo("ORAL_REPROGRAMADO");
+        assertThat(lista.get(1).getSincronizadoSea()).isTrue();
     }
 }

@@ -52,6 +52,18 @@ public class MapeoEstudianteVariante {
     @Column(name = "sea_enroll_updated_at")
     private java.time.OffsetDateTime seaEnrollUpdatedAt;
 
+    @Column(name = "es_rezagado", nullable = false)
+    private Boolean esRezagado = false;
+
+    @Column(name = "fecha_generacion_rezagado")
+    private LocalDateTime fechaGeneracionRezagado;
+
+    @Column(name = "rezagado_generado_por", length = 100)
+    private String rezagadoGeneradoPor;
+
+    @Column(name = "job_rezagado_id", length = 100)
+    private String jobRezagadoId;
+
     @CreationTimestamp
     @Column(name = "creado_en", nullable = false, updatable = false)
     private LocalDateTime creadoEn;

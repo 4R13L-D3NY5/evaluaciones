@@ -710,14 +710,15 @@ def _cargar_mapeos(rol_examen_id: str) -> dict[str, dict[str, Any]]:
                           m.letra_variante, v.id, v.rol_examen_id,
                           v.contenido_seguro_cifrado, v.contenido_seguro_nonce,
                           v.contenido_seguro_dek_envuelta, v.contenido_seguro_kek_referencia,
-                          v.contenido_seguro_kek_version, v.contenido_seguro_algoritmo
+                          v.contenido_seguro_kek_version, v.contenido_seguro_algoritmo,
+                          COALESCE(m.es_rezagado, FALSE), m.rezagado_generado_por
                    FROM sea_mapeo_estudiantes_variantes m
                    JOIN sea_examenes_variantes v ON v.id = m.variante_id
                   WHERE m.rol_examen_id = %s""",
                 (rol_examen_id,),
             )
             resultado = {}
-            for codigo, nombre, letra, variante_id, variante_rol_id, ciphertext, nonce, wrapped_key, key_ref, key_version, algorithm in cursor.fetchall():
+            for codigo, nombre, letra, variante_id, variante_rol_id, ciphertext, nonce, wrapped_key, key_ref, key_version, algorithm, es_rezagado, rezagado_generado_por in cursor.fetchall():
                 if not ciphertext or not nonce or not wrapped_key:
                     raise RuntimeError(f"La variante {variante_id} no tiene contenido OMR cifrado")
                 paquete = descifrar_json(
@@ -735,6 +736,8 @@ def _cargar_mapeos(rol_examen_id: str) -> dict[str, dict[str, Any]]:
                     "nombre": nombre,
                     "variante": letra,
                     "patron": json.loads(paquete.get("patronClavesJson", "{}")),
+                    "es_rezagado": bool(es_rezagado),
+                    "rezagado_generado_por": rezagado_generado_por,
                 }
             return resultado
     finally:
@@ -765,18 +768,25 @@ def _persistir_calificacion(
                     WHERE rol_examen_id = %s AND codigo_estudiante = %s""",
                 (rol_examen_id, lectura["codigoEstudiante"]),
             )
+            es_rezagado = bool(mapeo.get("es_rezagado", False))
+            reprogramado_por = (mapeo.get("rezagado_generado_por") or "OMR_VISION_ENGINE_V1") if es_rezagado else None
+            motivo_reprog = "Examen escrito reprogramado (OMR)" if es_rezagado else None
             cursor.execute(
                 """INSERT INTO sea_calificaciones_omr
                     (rol_examen_id, codigo_estudiante, estudiante_nombre_completo,
                      letra_variante, total_reactivos, aciertos, fallos, blancos,
                      dobles_marcas, nota_sobre_30, nota_sobre_100,
                      estado_calificacion, respuestas_detectadas_json, archivo_escaneado_path,
-                     procesado_por)
-                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)""",
+                     procesado_por, es_reprogramado, fecha_examen_reprogramado,
+                     motivo_reprogramacion, reprogramado_por, fecha_reprogramacion)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                           %s, CASE WHEN %s THEN CURRENT_DATE ELSE NULL END,
+                           %s, %s, CASE WHEN %s THEN CURRENT_TIMESTAMP ELSE NULL END)""",
                 (rol_examen_id, lectura["codigoEstudiante"], mapeo["nombre"], mapeo["variante"],
                  total, aciertos, fallos, blancos, dobles, round(aciertos * 60 / total, 2) if total else 0,
                  nota100, "APROBADO" if nota100 >= 51 else "REPROBADO", json.dumps(respuestas),
-                 archivo_escaneado_path, "OMR_VISION_ENGINE_V1"),
+                 archivo_escaneado_path, "OMR_VISION_ENGINE_V1",
+                 es_rezagado, es_rezagado, motivo_reprog, reprogramado_por, es_rezagado),
             )
         conexion.commit()
     finally:

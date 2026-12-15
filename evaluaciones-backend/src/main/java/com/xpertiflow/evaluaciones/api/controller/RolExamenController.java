@@ -48,6 +48,14 @@ public class RolExamenController {
         return ResponseEntity.ok(rolExamenService.obtenerPorId(id, authentication));
     }
 
+    @GetMapping("/{id}/rezagados")
+    @Operation(summary = "Listar estudiantes que rindieron o tienen generado examen rezagado/reprogramado en este rol")
+    public ResponseEntity<List<com.xpertiflow.evaluaciones.api.dto.EstudianteRezagadoDto>> listarRezagados(
+            @PathVariable String id,
+            Authentication authentication) {
+        return ResponseEntity.ok(rolExamenService.listarEstudiantesRezagados(id, authentication));
+    }
+
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','DIRECTOR_CARRERA','VICERRECTOR') and @accesoAcademicoService.puedeCrearRolExamen(#dto, authentication)")
     @Operation(summary = "Crear un nuevo rol de examen")

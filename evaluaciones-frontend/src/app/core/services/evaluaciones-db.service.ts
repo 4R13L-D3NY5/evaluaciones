@@ -49,6 +49,8 @@ export interface RolExamenPersistedItem {
   estudiantesInscritosCount?: number;
   estudiantesPorVarianteParam?: number;
   mapeoEstudiantes?: MapeoEstudianteExamen[];
+  cantidadRezagados?: number;
+  tieneRezagados?: boolean;
 }
 
 export interface BancoPreguntasPersisted {

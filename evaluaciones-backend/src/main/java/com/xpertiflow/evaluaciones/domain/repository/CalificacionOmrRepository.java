@@ -15,6 +15,10 @@ public interface CalificacionOmrRepository extends JpaRepository<CalificacionOmr
 
     List<CalificacionOmr> findByRolExamenIdIn(Collection<String> rolExamenIds);
 
+    List<CalificacionOmr> findByRolExamenIdInAndEsReprogramadoTrue(Collection<String> rolExamenIds);
+
+    List<CalificacionOmr> findByRolExamenIdAndEsReprogramadoTrue(String rolExamenId);
+
     Optional<CalificacionOmr> findByRolExamenIdAndCodigoEstudiante(String rolExamenId, String codigoEstudiante);
 
     List<CalificacionOmr> findByCodigoEstudiante(String codigoEstudiante);

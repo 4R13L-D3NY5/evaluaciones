@@ -357,6 +357,9 @@ public class GeneracionTypstService {
         }
 
         String jobId = "REZ-" + UUID.randomUUID();
+        String solicitadoPor = (authentication != null && authentication.getName() != null && !authentication.getName().isBlank())
+                ? authentication.getName().trim()
+                : "SISTEMA";
         String outputBase = Path.of(appProperties.getStorage().getBasePath(), "generados", "rezagados", jobId)
                 .toString().replace("/", java.io.File.separator);
 
@@ -369,6 +372,7 @@ public class GeneracionTypstService {
         mensaje.put("configuracionGeneracion", configWorker);
         mensaje.put("soloVirtual", rol.getModalidad() == ModalidadExamen.VIRTUAL);
         mensaje.put("modoRezagados", true);
+        mensaje.put("solicitadoPor", solicitadoPor);
         mensaje.put("outputBasePath", outputBase);
         mensaje.put("estudiantes", estudiantesFiltrados);
 
@@ -376,6 +380,7 @@ public class GeneracionTypstService {
         estadoInicial.setJobId(jobId);
         estadoInicial.setRolExamenId(rol.getId());
         estadoInicial.setModoRezagados(true);
+        estadoInicial.setSolicitadoPor(solicitadoPor);
         estadoInicial.setEstado("PENDIENTE");
         estadoInicial.setMensaje("Generación de variantes para rezagados encolada (" + String.join(", ", nuevasLetras) + ")");
         estados.put(jobId, estadoInicial);
@@ -1115,6 +1120,14 @@ public class GeneracionTypstService {
             }
         }
 
+        boolean esTandaRezagadoFinal = esRezagados
+                && resultado.getJobId() != null
+                && resultado.getJobId().startsWith("REZ-");
+        String rezagadoUsuario = (resultado.getSolicitadoPor() != null && !resultado.getSolicitadoPor().isBlank())
+                ? resultado.getSolicitadoPor().trim()
+                : "SISTEMA";
+        LocalDateTime ahoraRezagado = LocalDateTime.now();
+
         List<MapeoResultadoDto> mapeosDto = resultado.getMapeos() != null ? resultado.getMapeos() : List.of();
         for (MapeoResultadoDto dto : mapeosDto) {
             if (dto.getCodigoEstudiante() == null || dto.getCodigoEstudiante().isBlank()
@@ -1144,6 +1157,12 @@ public class GeneracionTypstService {
             }
             mapeo.setCuadernilloIndividualPdf(pdfEstudiante);
             mapeo.setEstadoAsistencia("PRESENTE");
+            if (esTandaRezagadoFinal) {
+                mapeo.setEsRezagado(true);
+                mapeo.setFechaGeneracionRezagado(ahoraRezagado);
+                mapeo.setRezagadoGeneradoPor(rezagadoUsuario);
+                mapeo.setJobRezagadoId(resultado.getJobId());
+            }
 
             StudentItemDto gwEst = gatewayStudentsMap.get(dto.getCodigoEstudiante().trim());
             if (gwEst != null) {

@@ -12,7 +12,8 @@ import { BranchOffice, Career, Course, GroupItem } from '../../core/models/unite
 import {
   RolExamenCreateRequest,
   RolExamenResponse,
-  RolExamenService
+  RolExamenService,
+  EstudianteRezagadoDto
 } from '../../core/services/rol-examen.service';
 import { ConfiguracionEvaluacionesService } from '../../core/services/configuracion-evaluaciones.service';
 import { UiFeedbackService } from '../../core/services/ui-feedback.service';
@@ -295,6 +296,31 @@ interface InstanciaImportacionItem {
 
         </div>
 
+        <div class="pt-2 border-t border-border flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              (click)="soloConRezagados.set(!soloConRezagados())"
+              [class]="soloConRezagados() ? 'bg-amber-600 text-white border-amber-600 font-black shadow-2xs' : 'bg-amber-50 text-amber-900 border-amber-200 hover:bg-amber-100 font-bold'"
+              class="px-3.5 py-1.5 rounded-xl border text-xs transition-all cursor-pointer inline-flex items-center gap-1.5"
+              title="Mostrar únicamente asignaturas con estudiantes reprogramados">
+              <i class="pi pi-user-plus text-xs"></i>
+              <span>Solo con Reprogramados</span>
+              @if (totalExamenesConRezagados() > 0) {
+                <span class="px-1.5 py-0.2 rounded-full text-[10px] font-black"
+                      [class]="soloConRezagados() ? 'bg-white/25 text-white' : 'bg-amber-200 text-amber-950'">
+                  {{ totalExamenesConRezagados() }}
+                </span>
+              }
+            </button>
+          </div>
+          @if (soloConRezagados()) {
+            <span class="text-[11px] text-amber-800 font-bold">
+              Mostrando {{ examenesFiltrados().length }} asignatura(s) con estudiantes reprogramados. Haz clic en el badge para ver el detalle.
+            </span>
+          }
+        </div>
+
       </div>
 
       <!-- Tabla Oficial de Rol de Exámenes -->
@@ -378,7 +404,17 @@ interface InstanciaImportacionItem {
 
                     <!-- Materia -->
                     <td class="p-3.5 font-black text-foreground uppercase tracking-tight">
-                      {{ row.materia }}
+                      <div>{{ row.materia }}</div>
+                      @if (row.tieneRezagados) {
+                        <button
+                          type="button"
+                          (click)="abrirModalDetalleRezagados(row)"
+                          class="mt-1 inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 hover:bg-amber-100 px-2 py-0.5 text-[9px] font-black uppercase text-amber-900 cursor-pointer transition-colors"
+                          title="Ver nómina de estudiantes con examen reprogramado">
+                          <i class="pi pi-users text-[9px] text-amber-700"></i>
+                          <span>{{ row.cantidadRezagados || 1 }} {{ (row.cantidadRezagados || 1) === 1 ? 'Reprogramado' : 'Reprogramados' }}</span>
+                        </button>
+                      }
                     </td>
 
                     <!-- Semestre Badge Cuadrado Teal -->
@@ -1463,6 +1499,111 @@ interface InstanciaImportacionItem {
         </div>
       }
 
+      <!-- MODAL: DETALLE DE ESTUDIANTES REZAGADOS / REPROGRAMADOS -->
+      @if (dialogDetalleRezagados()) {
+        <div class="fixed inset-0 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
+          <div class="bg-card border border-amber-300 rounded-2xl max-w-4xl w-full max-h-[88vh] shadow-2xl overflow-hidden flex flex-col">
+            <div class="p-5 border-b border-border bg-amber-500/5 flex items-start justify-between gap-4 shrink-0">
+              <div class="flex items-center gap-3">
+                <div class="h-10 w-10 rounded-xl bg-amber-100 text-amber-800 border border-amber-300 flex items-center justify-center">
+                  <i class="pi pi-users text-lg"></i>
+                </div>
+                <div>
+                  <h3 class="text-sm font-black text-foreground">Estudiantes con Examen Reprogramado</h3>
+                  <p class="text-xs text-muted-foreground">
+                    {{ examenSeleccionadoRezagados()?.codigo }} · {{ examenSeleccionadoRezagados()?.materia }} · Grupo {{ examenSeleccionadoRezagados()?.grupo }}
+                  </p>
+                </div>
+              </div>
+              <button (click)="cerrarModalDetalleRezagados()" class="text-muted-foreground hover:text-foreground cursor-pointer">
+                <i class="pi pi-times"></i>
+              </button>
+            </div>
+            <div class="p-5 overflow-y-auto">
+              @if (cargandoDetalleRezagados()) {
+                <div class="py-10 text-center text-xs font-bold text-muted-foreground">
+                  <i class="pi pi-spinner pi-spin text-amber-600 mr-2"></i>Consultando estudiantes reprogramados...
+                </div>
+              } @else if (estudiantesRezagadosDetalle().length === 0) {
+                <div class="rounded-xl border border-dashed border-border bg-muted/30 p-6 text-center text-xs text-muted-foreground">
+                  No se encontraron estudiantes reprogramados registrados en este examen.
+                </div>
+              } @else {
+                <div class="rounded-xl border border-border overflow-hidden">
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr class="bg-muted/50 border-b border-border text-[10px] font-black uppercase tracking-wide text-muted-foreground">
+                          <th class="p-2.5">Código</th>
+                          <th class="p-2.5">Estudiante</th>
+                          <th class="p-2.5 text-center">Modalidad</th>
+                          <th class="p-2.5 text-center">Variante</th>
+                          <th class="p-2.5">Fecha / Usuario</th>
+                          <th class="p-2.5 text-right">Nota /100</th>
+                          <th class="p-2.5 text-center">Estado / SEA</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y divide-border">
+                        @for (est of estudiantesRezagadosDetalle(); track est.codigoEstudiante) {
+                          <tr class="hover:bg-muted/20">
+                            <td class="p-2.5 font-mono font-bold text-primary">{{ est.codigoEstudiante }}</td>
+                            <td class="p-2.5 font-bold text-foreground">{{ est.nombreCompleto }}</td>
+                            <td class="p-2.5 text-center">
+                              @if (est.origen === 'ESCRITO_REZAGADO') {
+                                <span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-amber-100 text-amber-900 border border-amber-300">Escrito OMR</span>
+                              } @else {
+                                <span class="px-2 py-0.5 rounded-full text-[9px] font-black bg-blue-100 text-blue-900 border border-blue-300">Oral Reprog.</span>
+                              }
+                            </td>
+                            <td class="p-2.5 text-center">
+                              @if (est.letraVariante) {
+                                <span class="px-2 py-0.5 rounded bg-purple-100 text-purple-800 font-mono font-black text-[10px]">Tipo {{ est.letraVariante }}</span>
+                              } @else {
+                                <span class="text-muted-foreground">—</span>
+                              }
+                            </td>
+                            <td class="p-2.5 text-[11px] text-muted-foreground">
+                              <div>{{ est.fechaExamenReprogramado || (est.fechaGeneracionRezagado ? est.fechaGeneracionRezagado.substring(0, 16).replace('T', ' ') : '—') }}</div>
+                              @if (est.generadoPor) {
+                                <div class="text-[10px] font-mono">Por: {{ est.generadoPor }}</div>
+                              }
+                            </td>
+                            <td class="p-2.5 text-right font-mono font-black text-foreground">
+                              {{ est.notaSobre100 !== null && est.notaSobre100 !== undefined ? est.notaSobre100 : '—' }}
+                            </td>
+                            <td class="p-2.5 text-center">
+                              <div class="flex flex-col items-center gap-0.5">
+                                <span class="px-2 py-0.5 rounded text-[9px] font-black"
+                                      [class.bg-emerald-100]="est.estadoCalificacion === 'APROBADO'"
+                                      [class.text-emerald-800]="est.estadoCalificacion === 'APROBADO'"
+                                      [class.bg-amber-100]="est.estadoCalificacion === 'REPROBADO' || est.estadoCalificacion === 'PENDIENTE'"
+                                      [class.text-amber-800]="est.estadoCalificacion === 'REPROBADO' || est.estadoCalificacion === 'PENDIENTE'"
+                                      [class.bg-rose-100]="est.estadoCalificacion === 'ANULADO'"
+                                      [class.text-rose-800]="est.estadoCalificacion === 'ANULADO'">
+                                  {{ est.estadoCalificacion || 'PENDIENTE' }}
+                                </span>
+                                @if (est.sincronizadoSea) {
+                                  <span class="text-[9px] font-bold text-emerald-700"><i class="pi pi-check text-[8px]"></i> SEA</span>
+                                }
+                              </div>
+                            </td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              }
+            </div>
+            <div class="p-3 bg-muted/60 border-t border-border flex justify-end shrink-0">
+              <button (click)="cerrarModalDetalleRezagados()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold cursor-pointer">
+                Cerrar
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
       <!-- Toast Notificación -->
       @if (toastMessage()) {
         <div class="app-toast fixed bottom-6 right-6 bg-foreground text-background px-5 py-3 rounded-xl shadow-xl flex items-center gap-3 z-[20000] animate-bounce" role="status" aria-live="polite">
@@ -1645,6 +1786,16 @@ export class RolExamenesComponent implements OnInit {
   public busquedaMateria = signal<string>('');
   public filtroFechaDesde = signal<string>('');
   public filtroFechaHasta = signal<string>('');
+  public soloConRezagados = signal<boolean>(false);
+
+  public totalExamenesConRezagados = computed(() =>
+    this.examenes().filter(e => e.tieneRezagados === true).length
+  );
+
+  public dialogDetalleRezagados = signal<boolean>(false);
+  public examenSeleccionadoRezagados = signal<RolExamenItem | null>(null);
+  public estudiantesRezagadosDetalle = signal<EstudianteRezagadoDto[]>([]);
+  public cargandoDetalleRezagados = signal<boolean>(false);
 
   public toastMessage = signal<string | null>(null);
 
@@ -1735,6 +1886,9 @@ export class RolExamenesComponent implements OnInit {
     }
     if (hasta) {
       list = list.filter(e => e.fecha && e.fecha <= hasta);
+    }
+    if (this.soloConRezagados()) {
+      list = list.filter(e => e.tieneRezagados === true);
     }
 
     if (query) {
@@ -3438,8 +3592,33 @@ export class RolExamenesComponent implements OnInit {
       campus: rol.campus,
       hashEncriptacion: rol.hashEncriptacion,
       fechaValidacion: rol.fechaValidacion,
-      estudiantesInscritosCount: rol.estudiantesInscritosCount
+      estudiantesInscritosCount: rol.estudiantesInscritosCount,
+      cantidadRezagados: rol.cantidadRezagados ?? 0,
+      tieneRezagados: rol.tieneRezagados === true
     };
+  }
+
+  public abrirModalDetalleRezagados(row: RolExamenItem): void {
+    this.examenSeleccionadoRezagados.set(row);
+    this.estudiantesRezagadosDetalle.set([]);
+    this.cargandoDetalleRezagados.set(true);
+    this.dialogDetalleRezagados.set(true);
+    this._rolService.obtenerRezagados(row.id).subscribe({
+      next: lista => {
+        this.estudiantesRezagadosDetalle.set(lista || []);
+        this.cargandoDetalleRezagados.set(false);
+      },
+      error: () => {
+        this.cargandoDetalleRezagados.set(false);
+        this._mostrarToast('No se pudo consultar el detalle de estudiantes reprogramados.');
+      }
+    });
+  }
+
+  public cerrarModalDetalleRezagados(): void {
+    this.dialogDetalleRezagados.set(false);
+    this.examenSeleccionadoRezagados.set(null);
+    this.estudiantesRezagadosDetalle.set([]);
   }
 
   private _textoCelda(valor: unknown): string {

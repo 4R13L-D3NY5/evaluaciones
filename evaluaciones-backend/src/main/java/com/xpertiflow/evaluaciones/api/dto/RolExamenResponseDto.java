@@ -67,4 +67,6 @@ public class RolExamenResponseDto {
     private LocalDateTime fechaRestablecimiento;
     private String snapshotEntregaEstudiantesJson;
     private String conciliacionDevolucionJson;
+    private Integer cantidadRezagados;
+    private boolean tieneRezagados;
 }

@@ -26,6 +26,7 @@ import com.xpertiflow.evaluaciones.api.dto.ReprogramarRangoResponseDto;
 import com.xpertiflow.evaluaciones.infrastructure.gateway.UnitepcGatewayClient;
 import com.xpertiflow.evaluaciones.domain.entity.SalaExamenVirtual;
 import com.xpertiflow.evaluaciones.domain.repository.ExamenVarianteRepository;
+import com.xpertiflow.evaluaciones.domain.repository.CalificacionOmrRepository;
 import com.xpertiflow.evaluaciones.domain.repository.MapeoEstudianteVarianteRepository;
 import com.xpertiflow.evaluaciones.domain.repository.SalaExamenVirtualRepository;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -44,6 +45,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +76,7 @@ public class RolExamenService {
     private final SalaExamenVirtualRepository salaVirtualRepository;
     private final ExamenVarianteRepository varianteRepository;
     private final MapeoEstudianteVarianteRepository mapeoRepository;
+    private final CalificacionOmrRepository calificacionOmrRepository;
     private final ConfiguracionEvaluacionesService configuracionEvaluacionesService;
     private final ObjectMapper objectMapper;
 
@@ -319,6 +323,7 @@ public class RolExamenService {
         Map<String, VerificacionExamen> verificaciones = verificacionExamenRepository.findByRolExamenIdIn(rolesIds)
                 .stream()
                 .collect(Collectors.toMap(VerificacionExamen::getRolExamenId, v -> v, (v1, v2) -> v1));
+        Map<String, Integer> conteoRezagados = contarRezagadosPorRoles(rolesIds);
 
         return roles.stream()
                 .map(rol -> {
@@ -326,6 +331,9 @@ public class RolExamenService {
                     RolExamenResponseDto dto = mapearRol(rol, gruposOficiales.get(rol.getId()), banco != null,
                             verificacionPoliticaService.requiere(rol), verificaciones.get(rol.getId()));
                     completarOrigenBancoSegundaInstancia(dto, rol, banco);
+                    int cantRezagados = conteoRezagados.getOrDefault(rol.getId(), 0);
+                    dto.setCantidadRezagados(cantRezagados);
+                    dto.setTieneRezagados(cantRezagados > 0);
                     return dto;
                 })
                 .collect(Collectors.toList());
@@ -342,7 +350,117 @@ public class RolExamenService {
                 : null;
         RolExamenResponseDto dto = mapearRol(rol, gruposOficiales.get(rol.getId()), tieneBanco, requiereVerif, verificacion);
         completarOrigenBancoSegundaInstancia(dto, rol, banco);
+        int cantRezagados = contarRezagadosPorRoles(Set.of(rol.getId())).getOrDefault(rol.getId(), 0);
+        dto.setCantidadRezagados(cantRezagados);
+        dto.setTieneRezagados(cantRezagados > 0);
         return dto;
+    }
+
+    private Map<String, Integer> contarRezagadosPorRoles(Set<String> rolesIds) {
+        if (rolesIds == null || rolesIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, Set<String>> codigosPorRol = new HashMap<>();
+        if (mapeoRepository != null) {
+            List<com.xpertiflow.evaluaciones.domain.entity.MapeoEstudianteVariante> mapeosRezagados =
+                    mapeoRepository.findByRolExamenIdInAndEsRezagadoTrue(rolesIds);
+            if (mapeosRezagados != null) {
+                for (com.xpertiflow.evaluaciones.domain.entity.MapeoEstudianteVariante m : mapeosRezagados) {
+                    if (m.getRolExamenId() != null && m.getCodigoEstudiante() != null && !m.getCodigoEstudiante().isBlank()) {
+                        codigosPorRol.computeIfAbsent(m.getRolExamenId(), k -> new HashSet<>())
+                                .add(m.getCodigoEstudiante().trim());
+                    }
+                }
+            }
+        }
+        if (calificacionOmrRepository != null) {
+            List<com.xpertiflow.evaluaciones.domain.entity.CalificacionOmr> califsReprog =
+                    calificacionOmrRepository.findByRolExamenIdInAndEsReprogramadoTrue(rolesIds);
+            if (califsReprog != null) {
+                for (com.xpertiflow.evaluaciones.domain.entity.CalificacionOmr c : califsReprog) {
+                    if (c.getRolExamenId() != null && c.getCodigoEstudiante() != null && !c.getCodigoEstudiante().isBlank()) {
+                        codigosPorRol.computeIfAbsent(c.getRolExamenId(), k -> new HashSet<>())
+                                .add(c.getCodigoEstudiante().trim());
+                    }
+                }
+            }
+        }
+        Map<String, Integer> resultado = new HashMap<>();
+        codigosPorRol.forEach((rolIdKey, codigos) -> resultado.put(rolIdKey, codigos.size()));
+        return resultado;
+    }
+
+    @Transactional(readOnly = true)
+    public List<com.xpertiflow.evaluaciones.api.dto.EstudianteRezagadoDto> listarEstudiantesRezagados(
+            String rolExamenId,
+            Authentication authentication) {
+        RolExamen rol = rolExamenRepository.findById(rolExamenId)
+                .orElseThrow(() -> new RuntimeException("Rol de examen no encontrado: " + rolExamenId));
+        if (authentication != null && !accesoAcademicoService.puedeAcceder(rol, authentication)) {
+            throw new org.springframework.security.access.AccessDeniedException("No tienes acceso a esta asignatura o grupo");
+        }
+
+        List<com.xpertiflow.evaluaciones.domain.entity.MapeoEstudianteVariante> mapeosRezagados =
+                mapeoRepository != null ? mapeoRepository.findByRolExamenIdAndEsRezagadoTrue(rolExamenId) : List.of();
+        List<com.xpertiflow.evaluaciones.domain.entity.CalificacionOmr> todasCalificaciones =
+                calificacionOmrRepository != null ? calificacionOmrRepository.findByRolExamenIdOrderByCodigoEstudianteAsc(rolExamenId) : List.of();
+
+        Map<String, com.xpertiflow.evaluaciones.domain.entity.CalificacionOmr> califPorCodigo = new HashMap<>();
+        for (com.xpertiflow.evaluaciones.domain.entity.CalificacionOmr c : todasCalificaciones) {
+            if (c.getCodigoEstudiante() != null) {
+                califPorCodigo.put(c.getCodigoEstudiante().trim(), c);
+            }
+        }
+
+        Map<String, com.xpertiflow.evaluaciones.api.dto.EstudianteRezagadoDto> consolidado = new LinkedHashMap<>();
+        for (com.xpertiflow.evaluaciones.domain.entity.MapeoEstudianteVariante m : mapeosRezagados) {
+            String codigo = m.getCodigoEstudiante() == null ? "" : m.getCodigoEstudiante().trim();
+            if (codigo.isBlank()) continue;
+            com.xpertiflow.evaluaciones.domain.entity.CalificacionOmr c = califPorCodigo.get(codigo);
+            String nombre = java.util.stream.Stream.of(m.getNombres(), m.getApellidoPaterno(), m.getApellidoMaterno())
+                    .filter(s -> s != null && !s.isBlank())
+                    .collect(Collectors.joining(" "));
+            consolidado.put(codigo, com.xpertiflow.evaluaciones.api.dto.EstudianteRezagadoDto.builder()
+                    .codigoEstudiante(codigo)
+                    .nombreCompleto(nombre)
+                    .origen("ESCRITO_REZAGADO")
+                    .letraVariante(m.getLetraVariante())
+                    .fechaGeneracionRezagado(m.getFechaGeneracionRezagado())
+                    .generadoPor(m.getRezagadoGeneradoPor())
+                    .fechaExamenReprogramado(c != null ? c.getFechaExamenReprogramado() : null)
+                    .motivoReprogramacion(c != null ? c.getMotivoReprogramacion() : null)
+                    .notaSobre60(c != null ? c.getNotaSobre60() : null)
+                    .notaSobre100(c != null ? c.getNotaSobre100() : null)
+                    .estadoCalificacion(c != null ? c.getEstadoCalificacion() : "PENDIENTE")
+                    .sincronizadoSea(c != null && Boolean.TRUE.equals(c.getSincronizadoSea()))
+                    .cuadernilloPdfPath(m.getCuadernilloIndividualPdf())
+                    .build());
+        }
+
+        for (com.xpertiflow.evaluaciones.domain.entity.CalificacionOmr c : todasCalificaciones) {
+            if (!Boolean.TRUE.equals(c.getEsReprogramado()) || c.getCodigoEstudiante() == null) continue;
+            String codigo = c.getCodigoEstudiante().trim();
+            if (codigo.isBlank() || consolidado.containsKey(codigo)) continue;
+            consolidado.put(codigo, com.xpertiflow.evaluaciones.api.dto.EstudianteRezagadoDto.builder()
+                    .codigoEstudiante(codigo)
+                    .nombreCompleto(c.getEstudianteNombreCompleto())
+                    .origen("ORAL_REPROGRAMADO")
+                    .letraVariante(c.getLetraVariante())
+                    .fechaGeneracionRezagado(c.getFechaReprogramacion())
+                    .generadoPor(c.getReprogramadoPor())
+                    .fechaExamenReprogramado(c.getFechaExamenReprogramado())
+                    .motivoReprogramacion(c.getMotivoReprogramacion())
+                    .notaSobre60(c.getNotaSobre60())
+                    .notaSobre100(c.getNotaSobre100())
+                    .estadoCalificacion(c.getEstadoCalificacion())
+                    .sincronizadoSea(Boolean.TRUE.equals(c.getSincronizadoSea()))
+                    .cuadernilloPdfPath(null)
+                    .build());
+        }
+
+        return consolidado.values().stream()
+                .sorted(Comparator.comparing(e -> e.getNombreCompleto() == null ? "" : e.getNombreCompleto(), String.CASE_INSENSITIVE_ORDER))
+                .toList();
     }
 
     private void completarOrigenBancoSegundaInstancia(

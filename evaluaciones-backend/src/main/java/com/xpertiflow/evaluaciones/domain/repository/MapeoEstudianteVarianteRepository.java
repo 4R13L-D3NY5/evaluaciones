@@ -4,6 +4,7 @@ import com.xpertiflow.evaluaciones.domain.entity.MapeoEstudianteVariante;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -13,6 +14,10 @@ public interface MapeoEstudianteVarianteRepository extends JpaRepository<MapeoEs
     List<MapeoEstudianteVariante> findByRolExamenId(String rolExamenId);
 
     List<MapeoEstudianteVariante> findByRolExamenIdIn(List<String> rolesIds);
+
+    List<MapeoEstudianteVariante> findByRolExamenIdInAndEsRezagadoTrue(Collection<String> rolesIds);
+
+    List<MapeoEstudianteVariante> findByRolExamenIdAndEsRezagadoTrue(String rolExamenId);
 
     Optional<MapeoEstudianteVariante> findByRolExamenIdAndCodigoEstudiante(String rolExamenId, String codigoEstudiante);
 
