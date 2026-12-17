@@ -646,7 +646,40 @@ class BancoPreguntasServiceTest {
         assertThat(respuesta.getTotalReactivos()).isEqualTo(120);
     }
 
+    @Test
+    void segundaInstanciaRequiereCientoVeintePreguntasYRechazaSesenta() throws Exception {
+        rol.setTipoParcial(TipoParcial.SEGUNDA_INSTANCIA);
+        when(rolRepository.findById(rol.getId())).thenReturn(Optional.of(rol));
+
+        MockMultipartFile archivoSesenta = crearExcelConCuotas(60, 15, 45, "2P");
+        CargaBancoResponseDto respuesta = service.cargarDesdeExcel(rol.getId(), archivoSesenta, "Docente Oficial");
+
+        assertThat(respuesta.isExito()).isFalse();
+        assertThat(respuesta.getErroresValidacion())
+                .anyMatch(err -> err.contains("120 preguntas"))
+                .anyMatch(err -> err.contains("30 preguntas fáciles"))
+                .anyMatch(err -> err.contains("60 preguntas medias"))
+                .anyMatch(err -> err.contains("30 preguntas difíciles"))
+                .anyMatch(err -> err.contains("parcial '2P' no coincide"));
+    }
+
+    @Test
+    void segundaInstanciaAceptaCientoVeintePreguntasConParcialDosIYCuotasTreintaSesentaTreinta() throws Exception {
+        rol.setTipoParcial(TipoParcial.SEGUNDA_INSTANCIA);
+        when(rolRepository.findById(rol.getId())).thenReturn(Optional.of(rol));
+
+        MockMultipartFile archivoCientoVeinte = crearExcelConCuotas(120, 30, 90, "2I");
+        CargaBancoResponseDto respuesta = service.cargarDesdeExcel(rol.getId(), archivoCientoVeinte, "Docente Oficial");
+
+        assertThat(respuesta.isExito()).isTrue();
+        assertThat(respuesta.getTotalReactivos()).isEqualTo(120);
+    }
+
     private MockMultipartFile crearExcelFinal(int totalFilas) throws Exception {
+        return crearExcelConCuotas(totalFilas, 30, 90, "EF");
+    }
+
+    private MockMultipartFile crearExcelConCuotas(int totalFilas, int limiteFacil, int limiteMedio, String parcialCodigo) throws Exception {
         try (XSSFWorkbook workbook = new XSSFWorkbook();
              ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             Sheet sheet = workbook.createSheet("Banco");
@@ -663,22 +696,22 @@ class BancoPreguntasServiceTest {
                 Row row = sheet.createRow(indice);
                 row.createCell(0).setCellValue("Selección simple");
                 row.createCell(1).setCellValue("Unidad " + indice);
-                row.createCell(2).setCellValue("Pregunta examen final " + indice);
+                row.createCell(2).setCellValue("Pregunta " + parcialCodigo + " " + indice);
                 row.createCell(3).setCellValue("Respuesta A");
                 row.createCell(4).setCellValue("Respuesta B");
                 row.createCell(5).setCellValue("Respuesta C");
                 row.createCell(6).setCellValue("Respuesta D");
                 row.createCell(7).setCellValue("Respuesta E");
                 row.createCell(8).setCellValue("A");
-                int dificultad = indice <= 30 ? 1 : (indice <= 90 ? 2 : 3);
+                int dificultad = indice <= limiteFacil ? 1 : (indice <= limiteMedio ? 2 : 3);
                 row.createCell(9).setCellValue(dificultad);
-                row.createCell(10).setCellValue("EF");
+                row.createCell(10).setCellValue(parcialCodigo);
             }
 
             workbook.write(output);
             return new MockMultipartFile(
                     "file",
-                    "banco-final-120.xlsx",
+                    "banco-" + parcialCodigo.toLowerCase() + "-" + totalFilas + ".xlsx",
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                     output.toByteArray());
         }

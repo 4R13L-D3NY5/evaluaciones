@@ -628,7 +628,7 @@ export interface DiaCalendario {
               <div class="rounded-2xl border border-rose-300 bg-rose-50 p-4 flex items-start gap-3 text-xs text-rose-900 shadow-xs">
                 <i class="pi pi-exclamation-triangle text-rose-600 text-base mt-0.5 shrink-0"></i>
                 <div>
-                  <strong class="font-black block">2da Instancia (51 preguntas) · Carga obligatoria de Banco Excel</strong>
+                  <strong class="font-black block">2da Instancia · Carga obligatoria de Banco Excel</strong>
                   <p class="mt-0.5">{{ origenFinalBanco()?.mensaje }}</p>
                 </div>
               </div>
@@ -637,7 +637,7 @@ export interface DiaCalendario {
                 <div class="flex items-start gap-3">
                   <i class="pi pi-clone text-indigo-600 text-base mt-0.5 shrink-0"></i>
                   <div>
-                    <strong class="font-black block">2da Instancia (51 preguntas) · Banco del Examen Final disponible</strong>
+                    <strong class="font-black block">2da Instancia · Banco del Examen Final disponible</strong>
                     <p class="mt-0.5 text-indigo-900">{{ origenFinalBanco()?.mensaje }}</p>
                   </div>
                 </div>
@@ -4011,30 +4011,41 @@ export class BancoPreguntasComponent implements OnInit {
     return p1.includes('FINAL') || p1 === 'EF' || p2.includes('FINAL') || p2 === 'EF';
   });
 
-  public resolverClaveParcial = computed(() => {
+  public esSegundaInstancia = computed(() => {
     const p1 = (this.parcialActivo() || '').toString().trim().toUpperCase();
     const p2 = (this.rolExamenActivo()?.tipoParcial || '').toString().trim().toUpperCase();
-    if (p1.includes('FINAL') || p1 === 'EF' || p2.includes('FINAL') || p2 === 'EF') return 'FINAL';
-    if (p1.includes('2DA') || p1.includes('INSTANCIA') || p2.includes('2DA') || p2.includes('INSTANCIA')) return '2DA_INSTANCIA';
+    return p1.includes('2DA') || p1.includes('INSTANCIA') || p2.includes('2DA') || p2.includes('INSTANCIA');
+  });
+
+  public resolverClaveParcial = computed(() => {
+    if (this.esExamenFinal()) return 'FINAL';
+    if (this.esSegundaInstancia()) return '2DA_INSTANCIA';
+    const p1 = (this.parcialActivo() || '').toString().trim().toUpperCase();
+    const p2 = (this.rolExamenActivo()?.tipoParcial || '').toString().trim().toUpperCase();
     if (p1.includes('2') || p2.includes('2') || p1.includes('SEGUNDO') || p2.includes('SEGUNDO')) return '2P';
     return '1P';
   });
 
   // Cuotas Oficiales según parcial y configuración institucional
+  private usaBancoCientoVeinte(): boolean {
+    return this.esExamenFinal() || this.esSegundaInstancia();
+  }
+
   public cuotasDificultad = computed(() => {
     const cfg = this._configuracionService.configuracion();
     const estructura = cfg?.estructuraPreguntas;
     const clave = this.resolverClaveParcial();
     const conf = estructura ? estructura[clave] : null;
+    const banco120 = this.usaBancoCientoVeinte();
     if (conf && conf.bancoTotal && conf.bancoTotal > 0) {
       return {
-        facil: conf.bancoFacil ?? (this.esExamenFinal() ? 30 : 15),
-        medio: conf.bancoMedio ?? (this.esExamenFinal() ? 60 : 30),
-        dificil: conf.bancoDificil ?? (this.esExamenFinal() ? 30 : 15),
+        facil: conf.bancoFacil ?? (banco120 ? 30 : 15),
+        medio: conf.bancoMedio ?? (banco120 ? 60 : 30),
+        dificil: conf.bancoDificil ?? (banco120 ? 30 : 15),
         total: conf.bancoTotal
       };
     }
-    if (this.esExamenFinal()) {
+    if (banco120) {
       return { facil: 30, medio: 60, dificil: 30, total: 120 };
     }
     return { facil: 15, medio: 30, dificil: 15, total: 60 };
@@ -4049,14 +4060,15 @@ export class BancoPreguntasComponent implements OnInit {
     const estructura = cfg?.estructuraPreguntas;
     const clave = this.resolverClaveParcial();
     const conf = estructura ? estructura[clave] : null;
+    const banco120 = this.usaBancoCientoVeinte();
     if (conf && conf.bancoG1 != null && conf.bancoG1 >= 0) {
       return {
         g1: conf.bancoG1,
-        g2: conf.bancoG2 ?? (this.esExamenFinal() ? 60 : 30),
-        g3: conf.bancoG3 ?? (this.esExamenFinal() ? 30 : 15)
+        g2: conf.bancoG2 ?? (banco120 ? 60 : 30),
+        g3: conf.bancoG3 ?? (banco120 ? 30 : 15)
       };
     }
-    if (this.esExamenFinal()) {
+    if (banco120) {
       return { g1: 30, g2: 60, g3: 30 };
     }
     return { g1: 15, g2: 30, g3: 15 };
@@ -4487,7 +4499,16 @@ export class BancoPreguntasComponent implements OnInit {
 
   public getResumenCuota(parcial: string): string {
     const p = (parcial || '').trim().toUpperCase();
-    return (p.includes('FINAL') || p === 'EF') ? '120 preguntas' : '60 preguntas';
+    const clave = (p.includes('FINAL') || p === 'EF')
+      ? 'FINAL'
+      : ((p.includes('2DA') || p.includes('INSTANCIA') || p === '2I')
+        ? '2DA_INSTANCIA'
+        : ((p.includes('2') || p.includes('SEGUNDO')) ? '2P' : '1P'));
+    const configurado = this._configuracionService.configuracion()?.estructuraPreguntas?.[clave]?.bancoTotal;
+    const total = (configurado && configurado > 0)
+      ? configurado
+      : ((clave === 'FINAL' || clave === '2DA_INSTANCIA') ? 120 : 60);
+    return `${total} preguntas`;
   }
 
   public cambiarParcial(parcial: string): void {
@@ -4495,8 +4516,16 @@ export class BancoPreguntasComponent implements OnInit {
       this._mostrarToast(`El ${parcial} se encuentra bloqueado porque no está en vigencia institucional.`, 'error');
       return;
     }
+    const cambioDeParcial = this.parcialActivo() !== parcial;
     this.parcialActivo.set(parcial as any);
     this.examenRolSeleccionadoId.set(null);
+    if (cambioDeParcial) {
+      this.archivoExcelSeleccionado.set(null);
+      this.nombreArchivoCargado.set(null);
+      this.preguntasCargadas.set([]);
+      this.pdfPreviewPages.set([]);
+      this.documentoRecorridoCompleto.set(false);
+    }
     this._sincronizarRolSeleccionadoConContexto();
     this._cargarBancoPersistido();
     this.pdfPrevisualizadoYConforme.set(false);
@@ -4575,6 +4604,11 @@ export class BancoPreguntasComponent implements OnInit {
         }
         this._mostrarToast(res.mensaje || 'Banco del Examen Final aplicado a 2da Instancia.', 'success');
         this.bancoRegistrado.set(true);
+        const sede = this.sedeSeleccionada();
+        const carrera = this.carreraSeleccionada();
+        if (sede && carrera) {
+          this._cargarRolesOficiales(sede.code, carrera.careerCode);
+        }
         this._bancoService.obtenerPorRol(rol.id).pipe(catchError(() => of(null))).subscribe(b => this.bancoPersistido.set(b));
       },
       error: err => {
@@ -5643,7 +5677,7 @@ export class BancoPreguntasComponent implements OnInit {
         downloadName = 'PLANTILLA_BANCO_PREGUNTAS_FINAL.xlsx';
         break;
       case '2da Instancia':
-        filename = 'formato_banco_preguntas_asig_EF_2P.xlsx';
+        filename = 'formato_banco_preguntas_asig_EF_2I.xlsx';
         downloadName = 'PLANTILLA_BANCO_PREGUNTAS_2DA_INSTANCIA.xlsx';
         break;
     }

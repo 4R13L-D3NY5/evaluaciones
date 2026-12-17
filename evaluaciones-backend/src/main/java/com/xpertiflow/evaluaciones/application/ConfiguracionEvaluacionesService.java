@@ -356,7 +356,7 @@ public class ConfiguracionEvaluacionesService {
         estructura.put("1P", parcial(30, 7, 16, 7, 60, 15, 30, 15, 15, 30, 15, 0));
         estructura.put("2P", parcial(30, 7, 16, 7, 60, 15, 30, 15, 15, 30, 15, 0));
         estructura.put("FINAL", parcial(60, 15, 30, 15, 120, 30, 60, 30, 30, 60, 30, 0));
-        estructura.put("2DA_INSTANCIA", parcial(51, 10, 26, 15, 100, 20, 50, 30, 25, 50, 25, 0));
+        estructura.put("2DA_INSTANCIA", parcial(51, 10, 26, 15, 120, 30, 60, 30, 30, 60, 30, 0));
         return estructura;
     }
 

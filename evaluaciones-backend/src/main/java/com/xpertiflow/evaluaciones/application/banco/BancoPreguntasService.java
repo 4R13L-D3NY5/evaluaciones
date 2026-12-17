@@ -447,7 +447,7 @@ public class BancoPreguntasService {
                     .finalEncontrado(false)
                     .finalSinCartilla(false)
                     .tieneBancoFinal(false)
-                    .mensaje("No se encontró un Examen Final previo para este grupo/materia. Debes subir un banco Excel nuevo (mínimo 51 preguntas).")
+                    .mensaje("No se encontró un Examen Final previo para este grupo/materia. Debes subir un banco Excel nuevo (mínimo 120 preguntas en banco).")
                     .build();
         }
 
@@ -1270,14 +1270,14 @@ public class BancoPreguntasService {
     }
 
     private void validarCuotas(TipoParcial tipoParcial, int faciles, int medias, int dificiles, int g1, int g2, int g3, int total, boolean validarGrupos, List<String> errores) {
-        boolean esFinal = tipoParcial == TipoParcial.FINAL;
-        int totalReq = esFinal ? 120 : TOTAL_REQUERIDO;
-        int facilesReq = esFinal ? 30 : CUOTA_FACILES;
-        int mediasReq = esFinal ? 60 : CUOTA_MEDIAS;
-        int dificilesReq = esFinal ? 30 : CUOTA_DIFICILES;
-        int g1Req = esFinal ? 30 : CUOTA_GRUPO_1;
-        int g2Req = esFinal ? 60 : CUOTA_GRUPO_2;
-        int g3Req = esFinal ? 30 : CUOTA_GRUPO_3;
+        boolean usaCuotasCientoVeinte = tipoParcial == TipoParcial.FINAL || tipoParcial == TipoParcial.SEGUNDA_INSTANCIA;
+        int totalReq = usaCuotasCientoVeinte ? 120 : TOTAL_REQUERIDO;
+        int facilesReq = usaCuotasCientoVeinte ? 30 : CUOTA_FACILES;
+        int mediasReq = usaCuotasCientoVeinte ? 60 : CUOTA_MEDIAS;
+        int dificilesReq = usaCuotasCientoVeinte ? 30 : CUOTA_DIFICILES;
+        int g1Req = usaCuotasCientoVeinte ? 30 : CUOTA_GRUPO_1;
+        int g2Req = usaCuotasCientoVeinte ? 60 : CUOTA_GRUPO_2;
+        int g3Req = usaCuotasCientoVeinte ? 30 : CUOTA_GRUPO_3;
 
         if (configuracionEvaluacionesService != null) {
             try {

@@ -109,10 +109,10 @@ export class ConfiguracionEvaluacionesService {
     tamanoLetraPt: 11,
     espaciadoLeading: '0.8em (línea) · 1.2em (pregunta)',
     estructuraPreguntas: {
-      '1P': { totalPreguntas: 30, facil: 7, medio: 16, dificil: 7 },
-      '2P': { totalPreguntas: 30, facil: 7, medio: 16, dificil: 7 },
-      'FINAL': { totalPreguntas: 60, facil: 15, medio: 30, dificil: 15 },
-      '2DA_INSTANCIA': { totalPreguntas: 51, facil: 10, medio: 26, dificil: 15 }
+      '1P': { totalPreguntas: 30, facil: 7, medio: 16, dificil: 7, bancoTotal: 60, bancoFacil: 15, bancoMedio: 30, bancoDificil: 15, bancoG1: 15, bancoG2: 30, bancoG3: 15 },
+      '2P': { totalPreguntas: 30, facil: 7, medio: 16, dificil: 7, bancoTotal: 60, bancoFacil: 15, bancoMedio: 30, bancoDificil: 15, bancoG1: 15, bancoG2: 30, bancoG3: 15 },
+      'FINAL': { totalPreguntas: 60, facil: 15, medio: 30, dificil: 15, bancoTotal: 120, bancoFacil: 30, bancoMedio: 60, bancoDificil: 30, bancoG1: 30, bancoG2: 60, bancoG3: 30 },
+      '2DA_INSTANCIA': { totalPreguntas: 51, facil: 10, medio: 26, dificil: 15, bancoTotal: 120, bancoFacil: 30, bancoMedio: 60, bancoDificil: 30, bancoG1: 30, bancoG2: 60, bancoG3: 30 }
     },
     minutosAntesEntrega: 15,
     horasAntesGeneracion: 144,

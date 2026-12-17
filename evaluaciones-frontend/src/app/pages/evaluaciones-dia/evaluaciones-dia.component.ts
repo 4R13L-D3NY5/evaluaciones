@@ -7567,18 +7567,20 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
       return 'bg-amber-50 text-amber-700 border border-amber-300 font-bold hover:bg-amber-100';
     }
 
-    // Bloqueo preventivo de Generado si requiere verificación y no está verificado
+    const puedeAutoHeredar = this._puedeGenerarDirectoConAutoHerencia(item);
+
+    // Bloqueo preventivo de Generado si requiere verificación y no está verificado (salvo auto-herencia del Final ya verificado)
     if (pasoKey === 'Generado'
         && item.requiereVerificacion
-        && item.estadoVerificacion !== 'VERIFICADO') {
+        && item.estadoVerificacion !== 'VERIFICADO'
+        && !puedeAutoHeredar) {
       return 'bg-muted/40 text-muted-foreground/50 border border-dashed border-amber-300 cursor-not-allowed';
     }
 
-    // Si ya está verificado y está en etapa Validado, Generado es el siguiente paso listo
+    // Si ya está verificado y está en etapa Validado (o listo para auto-heredar del Final), Generado está habilitado
     if (pasoKey === 'Generado'
-        && item.requiereVerificacion
-        && item.estadoVerificacion === 'VERIFICADO'
-        && item.etapa === 'Validado') {
+        && ((item.requiereVerificacion && item.estadoVerificacion === 'VERIFICADO' && item.etapa === 'Validado')
+          || puedeAutoHeredar)) {
       return 'bg-card text-purple-700 border border-purple-300 hover:bg-purple-100 font-bold animate-pulse hover:animate-none';
     }
 
@@ -7639,9 +7641,12 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
       return 'Verificación académica requerida antes de generar.';
     }
 
+    const puedeAutoHeredar = this._puedeGenerarDirectoConAutoHerencia(item);
+
     if (st.key === 'Generado'
         && item.requiereVerificacion
-        && item.estadoVerificacion !== 'VERIFICADO') {
+        && item.estadoVerificacion !== 'VERIFICADO'
+        && !puedeAutoHeredar) {
       if (item.estadoVerificacion === 'DEVUELTO') {
         const veces = item.cantidadDevoluciones ? ` (${item.cantidadDevoluciones} ${item.cantidadDevoluciones === 1 ? 'vez devuelto' : 'veces devuelto'})` : '';
         return `Bloqueado: El examen presenta observaciones y fue devuelto al docente titular${veces}.`;
@@ -7674,7 +7679,9 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
       }
       return `Estado actual: ${st.label}`;
     }
-    if (pasoIdx === currentIdx + 1 || (item.requiereVerificacion && item.estadoVerificacion === 'VERIFICADO' && st.key === 'Generado')) {
+    if (pasoIdx === currentIdx + 1
+        || (item.requiereVerificacion && item.estadoVerificacion === 'VERIFICADO' && st.key === 'Generado')
+        || (st.key === 'Generado' && puedeAutoHeredar)) {
       if (this.validacionPorBancoBloqueada(item, st.key)) {
         return 'Este estado se asigna automáticamente cuando el docente carga y se valida el banco de preguntas';
       }
@@ -7683,6 +7690,9 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
       }
       if (this.pasoBloqueadoPorCartillas(item, st.key)) {
         return 'Confirma primero la impresión de las marcas OMR y de la lista de estudiantes';
+      }
+      if (st.key === 'Generado' && puedeAutoHeredar) {
+        return 'Clic para heredar el banco del Examen Final y generar el examen';
       }
       if (st.key === 'Validado') return 'Clic para Validar y Encriptar Examen de Docente';
       if (this.resolverClaveParcial(item.tipo) === '2DA_INSTANCIA'
@@ -7768,7 +7778,8 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
 
     if (pasoKey === 'Generado'
         && item.requiereVerificacion
-        && item.estadoVerificacion !== 'VERIFICADO') {
+        && item.estadoVerificacion !== 'VERIFICADO'
+        && !this._puedeGenerarDirectoConAutoHerencia(item)) {
       this._mostrarToast(item.estadoVerificacion === 'DEVUELTO'
         ? 'El examen presenta observaciones y fue devuelto al docente titular. Debe subsanarse antes de generar.'
         : 'El examen debe ser verificado antes de generar el documento oficial.', 'warning');
@@ -10149,6 +10160,10 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
     this.evaluacionSeleccionadaParaValidar.set(null);
   }
 
+  private _puedeGenerarDirectoConAutoHerencia(item: EvaluacionItemUI): boolean {
+    return !!item?.puedeAutoHeredarFinal && item.etapa === 'Programado';
+  }
+
   public validacionPorBancoBloqueada(item: EvaluacionItemUI, pasoKey: EtapaEvaluacion): boolean {
     return item.etapa === 'Programado' && pasoKey === 'Validado';
   }
@@ -10221,20 +10236,23 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
     // Cargar el banco de preguntas desde el backend (o heredar el del Examen Final si aplica)
     const cargarBanco$ = (!this.bancoPreguntasCargado(item) && item.puedeAutoHeredarFinal)
       ? this._bancoService.reutilizarBancoFinal(item.id).pipe(
-          tap(() => {
+          switchMap(res => {
+            if (!res?.exito) {
+              return throwError(() => new Error(res?.erroresValidacion?.join(' · ') || res?.mensaje || 'No se pudo heredar el banco del Examen Final.'));
+            }
             this.estadoBancos.update(mapa => ({ ...mapa, [item.id]: true }));
             this.evaluaciones.update(lista => lista.map(ev => ev.id === item.id
               ? {
                   ...ev,
                   etapa: 'Validado',
                   bancoPreguntasCargado: true,
-                  estadoVerificacion: 'VERIFICADO',
+                  estadoVerificacion: ev.requiereVerificacion ? 'VERIFICADO' : ev.estadoVerificacion,
                   puedeAutoHeredarFinal: false,
                   origenBancoSegundaInstancia: 'FINAL_HEREDADO'
                 }
               : ev));
-          }),
-          switchMap(() => this._bancoService.obtenerPorRol(item.id))
+            return this._bancoService.obtenerPorRol(item.id);
+          })
         )
       : this._bancoService.obtenerPorRol(item.id);
 
@@ -10242,9 +10260,9 @@ export class EvaluacionesDiaComponent implements OnInit, OnDestroy {
       next: banco => {
         this.bancoSeleccionado.set(banco);
       },
-      error: () => {
+      error: err => {
         this.bancoSeleccionado.set(null);
-        this._mostrarToast('No se encontró un banco de preguntas validado para este rol de examen en el servidor.', 'error');
+        this._mostrarToast(err?.error?.message || err?.message || 'No se encontró un banco de preguntas validado para este rol de examen en el servidor.', 'error');
       }
     });
 

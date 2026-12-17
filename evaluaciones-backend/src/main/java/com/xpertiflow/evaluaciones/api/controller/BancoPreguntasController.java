@@ -66,7 +66,7 @@ public class BancoPreguntasController {
     }
 
     @PostMapping("/{rolExamenId}/reutilizar-final")
-    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','DOCENTE') and @accesoAcademicoService.puedeAccederRol(#rolExamenId, authentication)")
+    @PreAuthorize("hasAnyRole('ADMINISTRADOR_SISTEMA','RESPONSABLE_EVALUACIONES','PERSONAL_EVALUACIONES','DOCENTE') and @accesoAcademicoService.puedeAccederRol(#rolExamenId, authentication)")
     @Operation(summary = "Clonar el banco de preguntas aprobado del Examen Final para la 2da Instancia")
     public ResponseEntity<CargaBancoResponseDto> reutilizarBancoFinal(
             @PathVariable String rolExamenId,

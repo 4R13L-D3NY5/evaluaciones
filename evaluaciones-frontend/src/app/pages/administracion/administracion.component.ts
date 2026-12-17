@@ -2894,9 +2894,9 @@ export class AdministracionEvaluacionesComponent {
       nombre: '2da Instancia',
       totalPreguntas: 50,
       distribucion: { facil: 10, medio: 25, dificil: 15 },
-      bancoTotal: 100,
-      bancoDistribucion: { facil: 20, medio: 50, dificil: 30 },
-      bancoGrupos: { g1: 25, g2: 50, g3: 25 },
+      bancoTotal: 120,
+      bancoDistribucion: { facil: 30, medio: 60, dificil: 30 },
+      bancoGrupos: { g1: 30, g2: 60, g3: 30 },
       cuotaHabilitacion: 0
     }
   ]);
