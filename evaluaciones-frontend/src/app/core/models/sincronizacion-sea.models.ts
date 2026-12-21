@@ -3,6 +3,10 @@ export interface EstudianteSincronizadoDetalle {
   studentOldCode?: number;
   nombreCompleto: string;
   score: number;
+  scoreBase?: number | null;
+  puntosBonificacionPonderados?: number | null;
+  bonificacionSobre100?: number | null;
+  motivosBonificacion?: string | null;
   completado?: boolean | null;
   observacion?: string;
   esReprogramado?: boolean;
@@ -51,6 +55,7 @@ export interface GrupoSincronizacionResumen {
   sincronizacionSeaResultado?: string;
   esSincronizable: boolean;
   motivoNoSincronizable?: string;
+  estudiantesConBonificacionCount?: number;
 }
 
 export interface SincronizacionMasivaRequest {
@@ -211,5 +216,52 @@ export interface MigrarPracticosATeoricoResultado {
   omitidos: number;
   errores: string[];
   detalles: string[];
+}
+
+export interface BonificacionEstudianteInput {
+  materiaCodigo: string;
+  grupo: string;
+  codigoEstudiante: string;
+  nombreEstudiante?: string;
+  observacion?: string;
+}
+
+export interface ImportarBonificacionesRequest {
+  sedeCodigo: string;
+  carreraCodigo: string;
+  tipoParcial: string;
+  motivo: string;
+  puntosPonderados: number;
+  porcentajePonderacionExamen: number;
+  nombreArchivo?: string;
+  estudiantes: BonificacionEstudianteInput[];
+}
+
+export interface LoteBonificacion {
+  id: number;
+  sedeCodigo: string;
+  carreraCodigo: string;
+  tipoParcial: string;
+  motivo: string;
+  puntosPonderados: number;
+  porcentajePonderacionExamen: number;
+  equivalenciaSobre100: number;
+  nombreArchivo?: string;
+  totalEstudiantes: number;
+  duplicadosOmitidos?: number;
+  activo: boolean;
+  creadoPor: string;
+  creadoEn: string;
+  anuladoPor?: string;
+  anuladoEn?: string;
+}
+
+export interface BonificacionEstudianteDetalle {
+  id: number;
+  codigoEstudiante: string;
+  nombreEstudiante?: string;
+  materiaCodigo: string;
+  grupo: string;
+  observacion?: string;
 }
 

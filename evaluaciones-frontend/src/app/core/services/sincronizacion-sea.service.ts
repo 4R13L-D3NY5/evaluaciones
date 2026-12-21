@@ -12,7 +12,10 @@ import {
   TrasladoCalificacionesResultado,
   ConsolidacionPracticosReporte,
   MigrarPracticosATeoricoRequest,
-  MigrarPracticosATeoricoResultado
+  MigrarPracticosATeoricoResultado,
+  BonificacionEstudianteDetalle,
+  ImportarBonificacionesRequest,
+  LoteBonificacion
 } from '../models/sincronizacion-sea.models';
 
 export type {
@@ -44,7 +47,7 @@ export class SincronizacionSeaService {
     carreraCodigo: string,
     tipoClase: 'TEORICO' | 'PRACTICO' | 'TODOS' = 'TEORICO',
     tipoParcial: 'PRIMER_PARCIAL' | 'SEGUNDO_PARCIAL' | 'FINAL' | 'SEGUNDA_INSTANCIA' | 'TODOS' = 'PRIMER_PARCIAL',
-    estadoSincronizacion: 'TODOS' | 'PENDIENTE' | 'SINCRONIZADO' | 'NO_CALIFICADO' = 'TODOS'
+    estadoSincronizacion: 'TODOS' | 'PENDIENTE' | 'SINCRONIZADO' | 'NO_CALIFICADO' | 'CON_BONO' | 'SINCRONIZADO_CON_BONO' = 'TODOS'
   ): Observable<GrupoSincronizacionResumen[]> {
     let params = new HttpParams()
       .set('sedeCodigo', sedeCodigo)
@@ -110,5 +113,29 @@ export class SincronizacionSeaService {
 
   public migrarPracticosATeorico(request: MigrarPracticosATeoricoRequest): Observable<MigrarPracticosATeoricoResultado> {
     return this._http.post<MigrarPracticosATeoricoResultado>(`${this._baseUrl}/practicos-a-teorico/migrar`, request);
+  }
+
+  public listarLotesBonificaciones(
+    sedeCodigo: string,
+    carreraCodigo: string,
+    tipoParcial: string = 'FINAL'
+  ): Observable<LoteBonificacion[]> {
+    const params = new HttpParams()
+      .set('sedeCodigo', sedeCodigo)
+      .set('carreraCodigo', carreraCodigo)
+      .set('tipoParcial', tipoParcial);
+    return this._http.get<LoteBonificacion[]>(`${this._baseUrl}/bonificaciones`, { params });
+  }
+
+  public importarLoteBonificaciones(request: ImportarBonificacionesRequest): Observable<LoteBonificacion> {
+    return this._http.post<LoteBonificacion>(`${this._baseUrl}/bonificaciones`, request);
+  }
+
+  public anularLoteBonificaciones(loteId: number): Observable<LoteBonificacion> {
+    return this._http.delete<LoteBonificacion>(`${this._baseUrl}/bonificaciones/${loteId}`);
+  }
+
+  public listarEstudiantesLoteBonificaciones(loteId: number): Observable<BonificacionEstudianteDetalle[]> {
+    return this._http.get<BonificacionEstudianteDetalle[]>(`${this._baseUrl}/bonificaciones/${loteId}/estudiantes`);
   }
 }

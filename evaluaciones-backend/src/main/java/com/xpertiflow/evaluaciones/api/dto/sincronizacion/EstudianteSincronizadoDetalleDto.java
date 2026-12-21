@@ -15,6 +15,10 @@ public class EstudianteSincronizadoDetalleDto {
     private Long studentOldCode;
     private String nombreCompleto;
     private Integer score;
+    private Integer scoreBase;
+    private java.math.BigDecimal puntosBonificacionPonderados;
+    private java.math.BigDecimal bonificacionSobre100;
+    private String motivosBonificacion;
     private Boolean completado;
     private String observacion;
     private Boolean esReprogramado;

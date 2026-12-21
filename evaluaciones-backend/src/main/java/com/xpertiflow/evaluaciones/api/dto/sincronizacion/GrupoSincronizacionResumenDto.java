@@ -35,4 +35,5 @@ public class GrupoSincronizacionResumenDto {
     private String sincronizacionSeaResultado;
     private Boolean esSincronizable;
     private String motivoNoSincronizable;
+    private Integer estudiantesConBonificacionCount;
 }

@@ -3534,11 +3534,17 @@ interface CampusDisponible extends Campus {
                               <span class="block text-muted-foreground uppercase font-bold">Aciertos / Nota</span>
                               <div class="mt-1">
                                 @if (lectura.estadoCalificacion === 'ANULADO') {
-                                  <span class="inline-block px-2 py-1 rounded bg-rose-600 text-white font-black text-[10px] uppercase tracking-wider">ANULADO (0/60)</span>
+                                  <span class="inline-block px-2 py-1 rounded bg-rose-600 text-white font-black text-[10px] uppercase tracking-wider">ANULADO ({{ evaluacionSeleccionadaOmr()?.tipo === '2da Instancia' ? '0/100' : '0/60' }})</span>
                                 } @else {
-                                  <div class="text-base font-black text-emerald-700">
-                                    {{ lectura.notaSobre60 ?? 0 }}<span class="text-xs text-muted-foreground font-bold">/60</span>
-                                  </div>
+                                  @if (evaluacionSeleccionadaOmr()?.tipo === '2da Instancia') {
+                                    <div class="text-base font-black text-emerald-700">
+                                      {{ lectura.notaSobre100 ?? 0 }}<span class="text-xs text-muted-foreground font-bold">/100</span>
+                                    </div>
+                                  } @else {
+                                    <div class="text-base font-black text-emerald-700">
+                                      {{ lectura.notaSobre60 ?? 0 }}<span class="text-xs text-muted-foreground font-bold">/60</span>
+                                    </div>
+                                  }
                                   <span class="text-[10px] font-bold text-muted-foreground">
                                     {{ lectura.aciertos ?? 0 }} correctas de {{ lectura.totalReactivos || 30 }}
                                   </span>

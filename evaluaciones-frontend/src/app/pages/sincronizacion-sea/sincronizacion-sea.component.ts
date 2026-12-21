@@ -18,11 +18,12 @@ import {
   MigrarPracticosATeoricoResultado
 } from '../../core/models/sincronizacion-sea.models';
 import { BranchOffice, Career } from '../../core/models/unitepc-gateway.models';
+import { BonificacionesModalComponent } from './bonificaciones-modal.component';
 
 @Component({
   selector: 'sea-sincronizacion-sea',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule, BonificacionesModalComponent],
   template: `
     <div class="space-y-6 animate-fade-in">
       <!-- CABECERA PRINCIPAL -->
@@ -49,6 +50,16 @@ import { BranchOffice, Career } from '../../core/models/unitepc-gateway.models';
             class="px-3.5 py-2 rounded-xl border border-border bg-card hover:bg-muted text-xs font-bold text-foreground flex items-center gap-2 cursor-pointer disabled:opacity-50 transition-colors">
             <i class="pi pi-refresh text-xs" [class.pi-spin]="cargandoGrupos()"></i>
             <span>Actualizar</span>
+          </button>
+
+          <button
+            type="button"
+            (click)="abrirModalBonificaciones()"
+            [disabled]="cargandoGrupos() || !filtroSedeCodigo() || !filtroCarreraCodigo()"
+            class="px-3.5 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-xs font-bold text-emerald-800 dark:text-emerald-200 flex items-center gap-2 cursor-pointer disabled:opacity-50 transition-colors"
+            title="Importar puntos extra ponderados (talleres, congresos) para aplicar al sincronizar con el SEA">
+            <i class="pi pi-plus-circle text-xs"></i>
+            <span>Bonificaciones</span>
           </button>
 
           <button
@@ -207,6 +218,8 @@ import { BranchOffice, Career } from '../../core/models/unitepc-gateway.models';
                 <option value="PENDIENTE">Pendientes de sincronización</option>
                 <option value="SINCRONIZADO">Ya sincronizados</option>
                 <option value="NO_CALIFICADO">No calificados / En curso</option>
+                <option value="CON_BONO">Con bonificación</option>
+                <option value="SINCRONIZADO_CON_BONO">Ya sincronizados con bono (resincronizar)</option>
               </select>
               <i class="pi pi-chevron-down absolute right-3 top-3.5 text-xs text-muted-foreground pointer-events-none"></i>
             </div>
@@ -331,6 +344,11 @@ import { BranchOffice, Career } from '../../core/models/unitepc-gateway.models';
                         <span class="font-mono">{{ item.materiaCodigo }}</span>
                         @if (item.semestre) {
                           <span>· Semestre {{ item.semestre }}</span>
+                        }
+                        @if ((item.estudiantesConBonificacionCount || 0) > 0) {
+                          <span class="px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-black text-[9px] uppercase">
+                            +{{ item.estudiantesConBonificacionCount }} con bono
+                          </span>
                         }
                       </div>
                     </td>
@@ -551,9 +569,18 @@ import { BranchOffice, Career } from '../../core/models/unitepc-gateway.models';
                           <td class="py-2 px-3 font-semibold text-foreground">{{ est.nombreCompleto }}</td>
                           <td class="py-2 px-3 text-center">
                             @if (est.score !== null && est.score !== undefined) {
-                              <span class="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-black text-xs">
-                                {{ est.score }} pts
-                              </span>
+                              <div class="inline-flex flex-col items-center gap-0.5">
+                                <span class="px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-black text-xs">
+                                  {{ est.score }} pts
+                                </span>
+                                @if (est.puntosBonificacionPonderados && est.puntosBonificacionPonderados > 0) {
+                                  <span
+                                    class="text-[9px] font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap"
+                                    [title]="est.motivosBonificacion || 'Bonificación aplicada'">
+                                    Base {{ est.scoreBase }} + {{ est.bonificacionSobre100 | number:'1.0-2' }} ({{ est.puntosBonificacionPonderados }} pond.)
+                                  </span>
+                                }
+                              </div>
                             } @else {
                               <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 font-semibold text-[10px]">
                                 Sin nota
@@ -583,6 +610,9 @@ import { BranchOffice, Career } from '../../core/models/unitepc-gateway.models';
                           <td class="py-2 px-3 text-[11px] text-muted-foreground">
                             @if (est.esReprogramado) {
                               <span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-bold text-[9px] mr-1">Oral Reprogramado</span>
+                            }
+                            @if (est.motivosBonificacion) {
+                              <span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[9px] mr-1" [title]="est.motivosBonificacion">Bono: {{ est.motivosBonificacion }}</span>
                             }
                             <span>{{ est.observacion }}</span>
                           </td>
@@ -1313,6 +1343,14 @@ import { BranchOffice, Career } from '../../core/models/unitepc-gateway.models';
           </div>
         </div>
       }
+
+      <app-bonificaciones-modal
+        [visible]="dialogBonificaciones()"
+        [sedeCodigo]="filtroSedeCodigo()"
+        [carreraCodigo]="filtroCarreraCodigo()"
+        [tipoParcialInicial]="filtroTipoParcial()"
+        (closed)="cerrarModalBonificaciones()"
+        (changed)="alCambiarBonificaciones()" />
     </div>
   `
 })
@@ -1334,7 +1372,7 @@ export class SincronizacionSeaComponent implements OnInit {
     this.configService.resolverParcialClaveSincronizacion()
   );
   public readonly filtroTipoClase = signal<'TEORICO' | 'PRACTICO' | 'TODOS'>('TEORICO');
-  public readonly filtroEstadoSync = signal<'TODOS' | 'PENDIENTE' | 'SINCRONIZADO' | 'NO_CALIFICADO'>('TODOS');
+  public readonly filtroEstadoSync = signal<'TODOS' | 'PENDIENTE' | 'SINCRONIZADO' | 'NO_CALIFICADO' | 'CON_BONO' | 'SINCRONIZADO_CON_BONO'>('TODOS');
   public readonly filtroBusqueda = signal<string>('');
 
   // Datos de grupos
@@ -1370,6 +1408,19 @@ export class SincronizacionSeaComponent implements OnInit {
   public readonly dialogPracticosATeorico = signal(false);
   public readonly cargandoPracticos = signal(false);
   public readonly migrandoPracticos = signal(false);
+  public readonly dialogBonificaciones = signal(false);
+
+  public abrirModalBonificaciones(): void {
+    this.dialogBonificaciones.set(true);
+  }
+
+  public cerrarModalBonificaciones(): void {
+    this.dialogBonificaciones.set(false);
+  }
+
+  public alCambiarBonificaciones(): void {
+    this.cargarGrupos();
+  }
   public readonly errorPracticos = signal<string | null>(null);
   public readonly reportePracticos = signal<ConsolidacionPracticosReporte | null>(null);
   public readonly itemReportePracticos = signal<ConsolidacionTeoricoItem | null>(null);
@@ -1581,7 +1632,7 @@ export class SincronizacionSeaComponent implements OnInit {
     this.cargarGrupos();
   }
 
-  public alCambiarEstadoSync(estado: 'TODOS' | 'PENDIENTE' | 'SINCRONIZADO' | 'NO_CALIFICADO'): void {
+  public alCambiarEstadoSync(estado: 'TODOS' | 'PENDIENTE' | 'SINCRONIZADO' | 'NO_CALIFICADO' | 'CON_BONO' | 'SINCRONIZADO_CON_BONO'): void {
     this.filtroEstadoSync.set(estado);
     this.cargarGrupos();
   }

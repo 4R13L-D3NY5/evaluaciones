@@ -58,6 +58,9 @@ class SincronizacionNotasSeaServiceTest {
     @Mock
     private com.xpertiflow.evaluaciones.domain.repository.MapeoEstudianteVarianteRepository mapeoRepository;
 
+    @Mock
+    private BonificacionExamenService bonificacionExamenService;
+
     @Spy
     private ObjectMapper objectMapper = new ObjectMapper();
 
@@ -485,5 +488,54 @@ class SincronizacionNotasSeaServiceTest {
         assertNull(estSinNota.getScore());
         assertTrue(estSinNota.getObservacion().contains("Pendiente"));
         assertTrue(rol.getSincronizadoSea());
+    }
+
+    @Test
+    @DisplayName("Aplica bonificación ponderada en Examen Final con precisión BigDecimal y tope en 100, excluyendo ausentes")
+    void aplicaBonificacionPonderadaYRespetaTopeYAusentes() {
+        rol.setTipoParcial(com.xpertiflow.evaluaciones.domain.enums.TipoParcial.FINAL);
+        when(rolExamenRepository.findById(rolExamenId)).thenReturn(Optional.of(rol));
+
+        CalificacionOmr calNormal = new CalificacionOmr();
+        calNormal.setCodigoEstudiante("1201490");
+        calNormal.setNotaSobre100(new BigDecimal("60.00"));
+        calNormal.setEstadoCalificacion("APROBADO");
+
+        CalificacionOmr calTope = new CalificacionOmr();
+        calTope.setCodigoEstudiante("1201431");
+        calTope.setNotaSobre100(new BigDecimal("96.00"));
+        calTope.setEstadoCalificacion("APROBADO");
+
+        CalificacionOmr calAusente = new CalificacionOmr();
+        calAusente.setCodigoEstudiante("1201526");
+        calAusente.setNotaSobre100(BigDecimal.ZERO);
+        calAusente.setEstadoCalificacion("AUSENTE");
+
+        when(calificacionOmrRepository.findByRolExamenIdOrderByCodigoEstudianteAsc(rolExamenId))
+                .thenReturn(List.of(calNormal, calTope, calAusente));
+
+        when(bonificacionExamenService.obtenerMapaBonosPorRol(rol)).thenReturn(java.util.Map.of(
+                "1201490", new BonificacionExamenService.BonoAcumulado(
+                        new BigDecimal("7.00"), new BigDecimal("23.3333"), "Congreso (+2 pts) · Trauma (+5 pts)"),
+                "1201431", new BonificacionExamenService.BonoAcumulado(
+                        new BigDecimal("2.00"), new BigDecimal("6.6667"), "Congreso (+2 pts)"),
+                "1201526", new BonificacionExamenService.BonoAcumulado(
+                        new BigDecimal("5.00"), new BigDecimal("16.6667"), "Trauma (+5 pts)")
+        ));
+
+        SincronizacionNotasSeaReporteDto previa = service.obtenerVistaPrevia(rolExamenId, auth);
+
+        var est1 = previa.getEstudiantes().stream().filter(e -> "1201490".equals(e.getCodigoEstudiante())).findFirst().orElseThrow();
+        assertEquals(60, est1.getScoreBase());
+        assertEquals(83, est1.getScore()); // 60 + 23.3333 = 83.3333 -> 83
+        assertEquals(new BigDecimal("7.00"), est1.getPuntosBonificacionPonderados());
+
+        var est2 = previa.getEstudiantes().stream().filter(e -> "1201431".equals(e.getCodigoEstudiante())).findFirst().orElseThrow();
+        assertEquals(96, est2.getScoreBase());
+        assertEquals(100, est2.getScore()); // tope 100
+
+        var est3 = previa.getEstudiantes().stream().filter(e -> "1201526".equals(e.getCodigoEstudiante())).findFirst().orElseThrow();
+        assertEquals(0, est3.getScore());
+        assertNull(est3.getPuntosBonificacionPonderados());
     }
 }

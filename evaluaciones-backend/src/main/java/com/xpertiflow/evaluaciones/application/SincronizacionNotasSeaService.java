@@ -36,6 +36,7 @@ public class SincronizacionNotasSeaService {
     private final com.xpertiflow.evaluaciones.domain.repository.MapeoEstudianteVarianteRepository mapeoRepository;
     private final UnitepcGatewayClient unitepcGatewayClient;
     private final ObjectMapper objectMapper;
+    private final BonificacionExamenService bonificacionExamenService;
 
     /**
      * Genera la previsualización de calificaciones sobre 100 puntos que se transmitirán al SEA.
@@ -58,6 +59,10 @@ public class SincronizacionNotasSeaService {
                         .studentOldCode(e.studentOldCode())
                         .nombreCompleto(e.nombreCompleto())
                         .score(normalizarScore(e.score(), esSegundaInstancia))
+                        .scoreBase(normalizarScore(e.scoreBase(), esSegundaInstancia))
+                        .puntosBonificacionPonderados(e.puntosBonificacionPonderados())
+                        .bonificacionSobre100(e.bonificacionSobre100())
+                        .motivosBonificacion(e.motivosBonificacion())
                         .completado(null) // aún no enviado en esta ejecución
                         .observacion(e.observacion())
                         .esReprogramado(e.esReprogramado())
@@ -235,6 +240,10 @@ public class SincronizacionNotasSeaService {
                     .studentOldCode(calc.studentOldCode())
                     .nombreCompleto(calc.nombreCompleto())
                     .score(scoreMostrado)
+                    .scoreBase(normalizarScore(calc.scoreBase(), esSegundaInstancia))
+                    .puntosBonificacionPonderados(calc.puntosBonificacionPonderados())
+                    .bonificacionSobre100(calc.bonificacionSobre100())
+                    .motivosBonificacion(calc.motivosBonificacion())
                     .completado(completado)
                     .observacion(observacionFinal)
                     .esReprogramado(calc.esReprogramado())
@@ -251,10 +260,14 @@ public class SincronizacionNotasSeaService {
         rol.setFechaSincronizacionSea(ahora);
         rol.setSincronizadoSeaPor(usuario);
 
+        long totalConBonificacion = detalleReporte.stream()
+                .filter(d -> d.getPuntosBonificacionPonderados() != null && d.getPuntosBonificacionPonderados().compareTo(BigDecimal.ZERO) > 0)
+                .count();
         Map<String, Object> resumenMap = new LinkedHashMap<>();
         resumenMap.put("totalEnviados", studentsInput.size());
         resumenMap.put("exitosos", exitosos);
         resumenMap.put("fallidos", fallidos);
+        resumenMap.put("conBonificacion", totalConBonificacion);
         resumenMap.put("fecha", ahora.toString());
         resumenMap.put("usuario", usuario);
 
@@ -313,6 +326,10 @@ public class SincronizacionNotasSeaService {
             Long studentOldCode,
             String nombreCompleto,
             Integer score,
+            Integer scoreBase,
+            BigDecimal puntosBonificacionPonderados,
+            BigDecimal bonificacionSobre100,
+            String motivosBonificacion,
             Boolean esReprogramado,
             String observacion,
             Boolean sincronizadoSea,
@@ -340,16 +357,20 @@ public class SincronizacionNotasSeaService {
 
         Map<String, EstudianteCalculado> calculados = new LinkedHashMap<>();
 
+        Map<String, BonificacionExamenService.BonoAcumulado> bonos = bonificacionExamenService != null
+                ? Optional.ofNullable(bonificacionExamenService.obtenerMapaBonosPorRol(rol)).orElse(Map.of())
+                : Map.of();
+
         ModalidadExamen modalidad = rol.getModalidad();
         if (modalidad == ModalidadExamen.PRESENCIAL_CARTILLA) {
-            consolidarNotasOmr(rol, nominaGatewayMap, calculados);
+            consolidarNotasOmr(rol, nominaGatewayMap, bonos, calculados);
         } else if (modalidad == ModalidadExamen.PRESENCIAL_SIN_CARTILLA) {
-            consolidarNotasSinCartilla(rol, nominaGatewayMap, calculados);
+            consolidarNotasSinCartilla(rol, nominaGatewayMap, bonos, calculados);
         } else if (modalidad == ModalidadExamen.VIRTUAL) {
-            consolidarNotasVirtual(rol, nominaGatewayMap, calculados);
+            consolidarNotasVirtual(rol, nominaGatewayMap, bonos, calculados);
         } else {
             // Por defecto, intentar OMR si no está definida la modalidad
-            consolidarNotasOmr(rol, nominaGatewayMap, calculados);
+            consolidarNotasOmr(rol, nominaGatewayMap, bonos, calculados);
         }
 
         // Agregar a cualquier estudiante de la nómina oficial del gateway que no haya sido calificado aún
@@ -361,6 +382,10 @@ public class SincronizacionNotasSeaService {
                         codigo,
                         oldCode,
                         estudiante.getFullName() != null ? estudiante.getFullName() : "ESTUDIANTE",
+                        null,
+                        null,
+                        null,
+                        null,
                         null,
                         false,
                         "Pendiente de evaluación / Ausente",
@@ -390,6 +415,10 @@ public class SincronizacionNotasSeaService {
                                 oldCode,
                                 !nom.isBlank() ? nom : "ESTUDIANTE",
                                 null,
+                                null,
+                                null,
+                                null,
+                                null,
                                 false,
                                 "Pendiente de evaluación / Ausente",
                                 false,
@@ -404,17 +433,35 @@ public class SincronizacionNotasSeaService {
         return new ArrayList<>(calculados.values());
     }
 
-    private void consolidarNotasOmr(RolExamen rol, Map<String, StudentItemDto> nominaGatewayMap, Map<String, EstudianteCalculado> calculados) {
+    private BonificacionExamenService.BonoAcumulado buscarBono(
+            Map<String, BonificacionExamenService.BonoAcumulado> bonos, String codigoEstudiante) {
+        if (bonos == null || bonos.isEmpty() || codigoEstudiante == null || codigoEstudiante.isBlank()) {
+            return null;
+        }
+        String digits = codigoEstudiante.replaceAll("\\D+", "");
+        String clave = digits.isBlank() ? codigoEstudiante.trim().toUpperCase(Locale.ROOT) : digits;
+        return bonos.get(clave);
+    }
+
+    private void consolidarNotasOmr(RolExamen rol, Map<String, StudentItemDto> nominaGatewayMap,
+                                    Map<String, BonificacionExamenService.BonoAcumulado> bonos,
+                                    Map<String, EstudianteCalculado> calculados) {
         List<CalificacionOmr> calificaciones = calificacionOmrRepository.findByRolExamenIdOrderByCodigoEstudianteAsc(rol.getId());
         for (CalificacionOmr cal : calificaciones) {
             String codigo = cal.getCodigoEstudiante().trim();
             Long oldCode = parseStudentOldCode(codigo);
 
-            Integer score = parseScore(cal.getNotaSobre100());
+            BigDecimal notaBase = cal.getNotaSobre100();
+            Integer scoreBase = parseScore(notaBase);
+            boolean ausente = "AUSENTE".equalsIgnoreCase(cal.getEstadoCalificacion());
+            boolean anulado = "ANULADO".equalsIgnoreCase(cal.getEstadoCalificacion());
             if (rol.getTipoParcial() == com.xpertiflow.evaluaciones.domain.enums.TipoParcial.SEGUNDA_INSTANCIA
-                    && ("AUSENTE".equalsIgnoreCase(cal.getEstadoCalificacion()) || score == null || score <= 0)) {
-                score = null;
+                    && (ausente || anulado || scoreBase == null || scoreBase <= 0)) {
+                notaBase = null;
+                scoreBase = null;
             }
+            BonificacionExamenService.BonoAcumulado bono = (notaBase != null && !ausente && !anulado) ? buscarBono(bonos, codigo) : null;
+            Integer score = (bono != null) ? parseScore(notaBase.add(bono.bonificacionSobre100())) : scoreBase;
             boolean reprogramado = Boolean.TRUE.equals(cal.getEsReprogramado());
 
             String nombre = cal.getEstudianteNombreCompleto();
@@ -431,6 +478,10 @@ public class SincronizacionNotasSeaService {
                     oldCode,
                     nombre != null ? nombre : "ESTUDIANTE",
                     score,
+                    scoreBase,
+                    bono != null ? bono.puntosPonderados() : null,
+                    bono != null ? bono.bonificacionSobre100() : null,
+                    bono != null ? bono.motivos() : null,
                     reprogramado,
                     obs,
                     Boolean.TRUE.equals(cal.getSincronizadoSea()),
@@ -440,17 +491,23 @@ public class SincronizacionNotasSeaService {
         }
     }
 
-    private void consolidarNotasSinCartilla(RolExamen rol, Map<String, StudentItemDto> nominaGatewayMap, Map<String, EstudianteCalculado> calculados) {
+    private void consolidarNotasSinCartilla(RolExamen rol, Map<String, StudentItemDto> nominaGatewayMap,
+                                            Map<String, BonificacionExamenService.BonoAcumulado> bonos,
+                                            Map<String, EstudianteCalculado> calculados) {
         List<NotaDocente> notas = notaDocenteRepository.findByRolExamenId(rol.getId());
         for (NotaDocente n : notas) {
             String codigo = n.getCodigoEstudiante().trim();
             Long oldCode = parseStudentOldCode(codigo);
 
-            Integer score = parseScore(n.getNotaSobre100());
+            BigDecimal notaBase = n.getNotaSobre100();
+            Integer scoreBase = parseScore(notaBase);
             if (rol.getTipoParcial() == com.xpertiflow.evaluaciones.domain.enums.TipoParcial.SEGUNDA_INSTANCIA
-                    && (score == null || score <= 0)) {
-                score = null;
+                    && (scoreBase == null || scoreBase <= 0)) {
+                notaBase = null;
+                scoreBase = null;
             }
+            BonificacionExamenService.BonoAcumulado bono = (notaBase != null) ? buscarBono(bonos, codigo) : null;
+            Integer score = (bono != null) ? parseScore(notaBase.add(bono.bonificacionSobre100())) : scoreBase;
             String nombre = n.getEstudianteNombreCompleto();
             if ((nombre == null || nombre.isBlank()) && nominaGatewayMap.containsKey(codigo)) {
                 nombre = nominaGatewayMap.get(codigo).getFullName();
@@ -466,6 +523,10 @@ public class SincronizacionNotasSeaService {
                     oldCode,
                     nombre != null ? nombre : "ESTUDIANTE",
                     score,
+                    scoreBase,
+                    bono != null ? bono.puntosPonderados() : null,
+                    bono != null ? bono.bonificacionSobre100() : null,
+                    bono != null ? bono.motivos() : null,
                     reprogramado,
                     obs,
                     Boolean.TRUE.equals(n.getSincronizadoSea()),
@@ -475,7 +536,9 @@ public class SincronizacionNotasSeaService {
         }
     }
 
-    private void consolidarNotasVirtual(RolExamen rol, Map<String, StudentItemDto> nominaGatewayMap, Map<String, EstudianteCalculado> calculados) {
+    private void consolidarNotasVirtual(RolExamen rol, Map<String, StudentItemDto> nominaGatewayMap,
+                                        Map<String, BonificacionExamenService.BonoAcumulado> bonos,
+                                        Map<String, EstudianteCalculado> calculados) {
         List<SalaExamenVirtual> salas = salaVirtualRepository.findByRolExamenIdOrderByCreadoEnDesc(rol.getId());
         if (!salas.isEmpty()) {
             SalaExamenVirtual sala = salas.get(0);
@@ -484,7 +547,10 @@ public class SincronizacionNotasSeaService {
                 String codigo = intento.getCodigoEstudiante().trim();
                 Long oldCode = parseStudentOldCode(codigo);
 
-                Integer score = parseScore(intento.getNotaSobre100());
+                BigDecimal notaBase = intento.getNotaSobre100();
+                Integer scoreBase = parseScore(notaBase);
+                BonificacionExamenService.BonoAcumulado bono = (notaBase != null) ? buscarBono(bonos, codigo) : null;
+                Integer score = (bono != null) ? parseScore(notaBase.add(bono.bonificacionSobre100())) : scoreBase;
                 String nombre = intento.getNombreEstudiante();
                 if ((nombre == null || nombre.isBlank()) && nominaGatewayMap.containsKey(codigo)) {
                     nombre = nominaGatewayMap.get(codigo).getFullName();
@@ -497,6 +563,10 @@ public class SincronizacionNotasSeaService {
                         oldCode,
                         nombre != null ? nombre : "ESTUDIANTE",
                         score,
+                        scoreBase,
+                        bono != null ? bono.puntosPonderados() : null,
+                        bono != null ? bono.bonificacionSobre100() : null,
+                        bono != null ? bono.motivos() : null,
                         false,
                         obs,
                         Boolean.TRUE.equals(intento.getSincronizadoSea()),
@@ -612,6 +682,10 @@ public class SincronizacionNotasSeaService {
             return List.of();
         }
 
+        Map<String, Integer> bonosPorGrupo = bonificacionExamenService != null
+                ? Optional.ofNullable(bonificacionExamenService.contarEstudiantesConBonoPorGrupo(sedeCodigo.trim(), carreraCodigo.trim())).orElse(Map.of())
+                : Map.of();
+
         List<GrupoSincronizacionResumenDto> resultado = new ArrayList<>();
 
         for (RolExamen rol : roles) {
@@ -672,6 +746,11 @@ public class SincronizacionNotasSeaService {
 
             boolean yaSincronizado = Boolean.TRUE.equals(rol.getSincronizadoSea());
 
+            String bonoKey = (rol.getMateriaCodigo() != null ? rol.getMateriaCodigo().trim().toUpperCase(Locale.ROOT) : "")
+                    + "|" + grp
+                    + "|" + (rol.getTipoParcial() != null ? rol.getTipoParcial().name() : "PRIMER_PARCIAL");
+            int estudiantesConBono = bonosPorGrupo.getOrDefault(bonoKey, 0);
+
             // Filtro por estado de sincronización si se especifica
             if ("PENDIENTE".equalsIgnoreCase(estadoSincronizacion)) {
                 if (yaSincronizado || !esSincronizable) continue;
@@ -679,6 +758,10 @@ public class SincronizacionNotasSeaService {
                 if (!yaSincronizado) continue;
             } else if ("NO_CALIFICADO".equalsIgnoreCase(estadoSincronizacion)) {
                 if (esSincronizable) continue;
+            } else if ("CON_BONO".equalsIgnoreCase(estadoSincronizacion)) {
+                if (estudiantesConBono <= 0) continue;
+            } else if ("SINCRONIZADO_CON_BONO".equalsIgnoreCase(estadoSincronizacion)) {
+                if (!yaSincronizado || estudiantesConBono <= 0) continue;
             }
 
             resultado.add(GrupoSincronizacionResumenDto.builder()
@@ -704,6 +787,7 @@ public class SincronizacionNotasSeaService {
                     .sincronizacionSeaResultado(rol.getSincronizacionSeaResultado())
                     .esSincronizable(esSincronizable)
                     .motivoNoSincronizable(motivoNoSincronizable)
+                    .estudiantesConBonificacionCount(estudiantesConBono)
                     .build());
         }
 
