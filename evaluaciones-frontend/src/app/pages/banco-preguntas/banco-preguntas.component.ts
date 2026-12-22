@@ -1919,9 +1919,14 @@ export interface DiaCalendario {
 
             <div class="p-4 border-t border-border bg-muted/30 flex flex-wrap items-center justify-between gap-3 shrink-0">
               <div class="text-xs text-muted-foreground flex items-center gap-2">
-                <span class="font-black text-foreground">{{ notasDocenteConCarga() }}</span> de <span class="font-bold">{{ notasDocente().length }}</span> notas completadas
-                @if (notasDocenteCompletas()) {
-                  <span class="text-emerald-700 bg-emerald-100 text-[10px] font-black px-2 py-0.5 rounded-full uppercase ml-1">Completas ✓</span>
+                @if (esSegundaInstanciaNotas()) {
+                  <span class="font-black text-foreground">{{ notasDocenteConCarga() }}</span> de <span class="font-bold">{{ notasDocente().length }}</span> estudiante(s) con nota
+                  <span class="text-amber-700 bg-amber-100 text-[10px] font-bold px-2 py-0.5 rounded-full ml-1">Solo quienes rindieron 2da instancia (deje en blanco al resto)</span>
+                } @else {
+                  <span class="font-black text-foreground">{{ notasDocenteConCarga() }}</span> de <span class="font-bold">{{ notasDocente().length }}</span> notas completadas
+                  @if (notasDocenteCompletas()) {
+                    <span class="text-emerald-700 bg-emerald-100 text-[10px] font-black px-2 py-0.5 rounded-full uppercase ml-1">Completas ✓</span>
+                  }
                 }
               </div>
 
@@ -3161,12 +3166,20 @@ export class BancoPreguntasComponent implements OnInit {
   public cargandoNotasDocente = signal<boolean>(false);
   public guardandoNotasDocente = signal<boolean>(false);
   public notasDocente = signal<NotaDocente[]>([]);
+  public esSegundaInstanciaNotas = computed(() => {
+    const tipo = (this.rolExamenActivo()?.tipoParcial || '').toString().trim().toUpperCase();
+    return tipo === '2DA INSTANCIA' || tipo === 'SEGUNDA_INSTANCIA' || tipo === '2I';
+  });
   public notasDocenteConCarga = computed(() => {
     return this.notasDocente().filter(n => n.notaSobre60 !== null && n.notaSobre60 !== undefined && !isNaN(Number(n.notaSobre60))).length;
   });
   public notasDocenteCompletas = computed(() => {
     const notas = this.notasDocente();
-    return notas.length > 0 && notas.every(n => n.notaSobre60 !== null && n.notaSobre60 !== undefined && !isNaN(Number(n.notaSobre60)));
+    if (notas.length === 0) return false;
+    if (this.esSegundaInstanciaNotas()) {
+      return this.notasDocenteConCarga() > 0;
+    }
+    return notas.every(n => n.notaSobre60 !== null && n.notaSobre60 !== undefined && !isNaN(Number(n.notaSobre60)));
   });
 
   // Estado de Sala Virtual en Modal de Examen Docente
@@ -4965,7 +4978,11 @@ export class BancoPreguntasComponent implements OnInit {
     const rol = this.rolExamenActivo();
     if (!rol || !this.notasDocenteCompletas() || this.guardandoNotasDocente()) return;
 
-    const payload = this.notasDocente().map(n => ({
+    const items = this.esSegundaInstanciaNotas()
+      ? this.notasDocente().filter(n => n.notaSobre60 !== null && n.notaSobre60 !== undefined && !isNaN(Number(n.notaSobre60)))
+      : this.notasDocente();
+
+    const payload = items.map(n => ({
       codigoEstudiante: n.codigoEstudiante,
       notaSobre60: Number(n.notaSobre60)
     }));

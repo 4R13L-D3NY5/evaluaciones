@@ -12,6 +12,7 @@ import com.xpertiflow.evaluaciones.domain.entity.NotaDocente;
 import com.xpertiflow.evaluaciones.domain.entity.RolExamen;
 import com.xpertiflow.evaluaciones.domain.enums.EstadoFlujo;
 import com.xpertiflow.evaluaciones.domain.enums.ModalidadExamen;
+import com.xpertiflow.evaluaciones.domain.enums.TipoParcial;
 import com.xpertiflow.evaluaciones.domain.repository.DocumentoExamenSinCartillaRepository;
 import com.xpertiflow.evaluaciones.domain.repository.NotaDocenteRepository;
 import com.xpertiflow.evaluaciones.domain.repository.RolExamenRepository;
@@ -213,11 +214,18 @@ public class ExamenSinCartillaService {
         Map<String, NotaDocenteItemDto> recibidas = request.getNotas().stream()
                 .collect(Collectors.toMap(item -> item.getCodigoEstudiante().trim(), Function.identity()));
 
-        Set<String> faltantes = oficiales.keySet().stream()
-                .filter(codigo -> !recibidas.containsKey(codigo))
-                .collect(Collectors.toSet());
-        if (!faltantes.isEmpty()) {
-            throw new IllegalArgumentException("Debe registrar una nota para todos los estudiantes oficiales. Faltan: " + String.join(", ", faltantes));
+        boolean esSegundaInstancia = rol.getTipoParcial() == TipoParcial.SEGUNDA_INSTANCIA;
+        if (esSegundaInstancia) {
+            if (recibidas.isEmpty()) {
+                throw new IllegalArgumentException("Debe registrar la nota de al menos un estudiante en 2da Instancia.");
+            }
+        } else {
+            Set<String> faltantes = oficiales.keySet().stream()
+                    .filter(codigo -> !recibidas.containsKey(codigo))
+                    .collect(Collectors.toSet());
+            if (!faltantes.isEmpty()) {
+                throw new IllegalArgumentException("Debe registrar una nota para todos los estudiantes oficiales. Faltan: " + String.join(", ", faltantes));
+            }
         }
         Set<String> desconocidos = recibidas.keySet().stream()
                 .filter(codigo -> !oficiales.containsKey(codigo))
@@ -229,6 +237,9 @@ public class ExamenSinCartillaService {
         String usuario = usuarioAutenticado(authentication);
         for (StudentItemDto estudiante : estudiantes) {
             NotaDocenteItemDto item = recibidas.get(estudiante.getStudentCode());
+            if (item == null) {
+                continue;
+            }
             BigDecimal nota60 = item.getNotaSobre60().setScale(2, RoundingMode.HALF_UP);
             BigDecimal nota100 = nota60.multiply(BigDecimal.valueOf(100))
                     .divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP);
@@ -244,9 +255,12 @@ public class ExamenSinCartillaService {
             notaRepository.save(nota);
         }
 
+        String motivoTransicion = esSegundaInstancia
+                ? "Carga parcial de notas de 2da Instancia por docente (" + recibidas.size() + " estudiante(s))"
+                : "Carga completa de notas por docente";
         rolExamenService.transicionarEstado(rolExamenId, TransicionEstadoRequestDto.builder()
                 .nuevoEstado(EstadoFlujo.CALIFICADO)
-                .motivo("Carga completa de notas por docente")
+                .motivo(motivoTransicion)
                 .usuario(usuario)
                 .ipOrigen("127.0.0.1")
                 .build());
