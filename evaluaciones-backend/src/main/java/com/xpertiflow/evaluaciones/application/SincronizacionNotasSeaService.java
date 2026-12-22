@@ -461,7 +461,7 @@ public class SincronizacionNotasSeaService {
                 scoreBase = null;
             }
             BonificacionExamenService.BonoAcumulado bono = (notaBase != null && !ausente && !anulado) ? buscarBono(bonos, codigo) : null;
-            Integer score = (bono != null) ? parseScore(notaBase.add(bono.bonificacionSobre100())) : scoreBase;
+            Integer score = calcularScoreConBono(notaBase, scoreBase, bono);
             boolean reprogramado = Boolean.TRUE.equals(cal.getEsReprogramado());
 
             String nombre = cal.getEstudianteNombreCompleto();
@@ -507,7 +507,7 @@ public class SincronizacionNotasSeaService {
                 scoreBase = null;
             }
             BonificacionExamenService.BonoAcumulado bono = (notaBase != null) ? buscarBono(bonos, codigo) : null;
-            Integer score = (bono != null) ? parseScore(notaBase.add(bono.bonificacionSobre100())) : scoreBase;
+            Integer score = calcularScoreConBono(notaBase, scoreBase, bono);
             String nombre = n.getEstudianteNombreCompleto();
             if ((nombre == null || nombre.isBlank()) && nominaGatewayMap.containsKey(codigo)) {
                 nombre = nominaGatewayMap.get(codigo).getFullName();
@@ -550,7 +550,7 @@ public class SincronizacionNotasSeaService {
                 BigDecimal notaBase = intento.getNotaSobre100();
                 Integer scoreBase = parseScore(notaBase);
                 BonificacionExamenService.BonoAcumulado bono = (notaBase != null) ? buscarBono(bonos, codigo) : null;
-                Integer score = (bono != null) ? parseScore(notaBase.add(bono.bonificacionSobre100())) : scoreBase;
+                Integer score = calcularScoreConBono(notaBase, scoreBase, bono);
                 String nombre = intento.getNombreEstudiante();
                 if ((nombre == null || nombre.isBlank()) && nominaGatewayMap.containsKey(codigo)) {
                     nombre = nominaGatewayMap.get(codigo).getFullName();
@@ -610,6 +610,19 @@ public class SincronizacionNotasSeaService {
                         });
             }
         }
+    }
+
+    private Integer calcularScoreConBono(BigDecimal notaBase, Integer scoreBase,
+                                         BonificacionExamenService.BonoAcumulado bono) {
+        if (bono == null || notaBase == null) {
+            return scoreBase;
+        }
+        // Si la nota base redondea hacia arriba (ej. 31.67 -> 32), usamos la nota publicada (32);
+        // si redondea hacia abajo (ej. 31.33 -> 31), conservamos los decimales exactos (31.33).
+        BigDecimal baseEfectiva = (scoreBase != null)
+                ? BigDecimal.valueOf(scoreBase).max(notaBase)
+                : notaBase;
+        return parseScore(baseEfectiva.add(bono.bonificacionSobre100()));
     }
 
     private Integer normalizarScore(Integer score, boolean esSegundaInstancia) {

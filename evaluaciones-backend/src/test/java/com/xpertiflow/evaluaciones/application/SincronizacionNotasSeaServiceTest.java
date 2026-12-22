@@ -538,4 +538,41 @@ class SincronizacionNotasSeaServiceTest {
         assertEquals(0, est3.getScore());
         assertNull(est3.getPuntosBonificacionPonderados());
     }
+
+    @Test
+    @DisplayName("Con bono: usa nota base redondeada solo cuando redondea hacia arriba y conserva decimales cuando redondea hacia abajo")
+    void aplicaReglaRedondeoFavorableEnBaseConBono() {
+        rol.setTipoParcial(com.xpertiflow.evaluaciones.domain.enums.TipoParcial.FINAL);
+        when(rolExamenRepository.findById(rolExamenId)).thenReturn(Optional.of(rol));
+
+        CalificacionOmr calSube = new CalificacionOmr();
+        calSube.setCodigoEstudiante("1201538");
+        calSube.setNotaSobre100(new BigDecimal("31.67"));
+        calSube.setEstadoCalificacion("REPROBADO");
+
+        CalificacionOmr calConserva = new CalificacionOmr();
+        calConserva.setCodigoEstudiante("1201539");
+        calConserva.setNotaSobre100(new BigDecimal("31.33"));
+        calConserva.setEstadoCalificacion("REPROBADO");
+
+        when(calificacionOmrRepository.findByRolExamenIdOrderByCodigoEstudianteAsc(rolExamenId))
+                .thenReturn(List.of(calSube, calConserva));
+
+        when(bonificacionExamenService.obtenerMapaBonosPorRol(rol)).thenReturn(java.util.Map.of(
+                "1201538", new BonificacionExamenService.BonoAcumulado(
+                        new BigDecimal("5.00"), new BigDecimal("16.6667"), "Trauma (+5 pts)"),
+                "1201539", new BonificacionExamenService.BonoAcumulado(
+                        new BigDecimal("1.00"), new BigDecimal("3.3333"), "Taller (+1 pt)")
+        ));
+
+        SincronizacionNotasSeaReporteDto previa = service.obtenerVistaPrevia(rolExamenId, auth);
+
+        var estSube = previa.getEstudiantes().stream().filter(e -> "1201538".equals(e.getCodigoEstudiante())).findFirst().orElseThrow();
+        assertEquals(32, estSube.getScoreBase());
+        assertEquals(49, estSube.getScore()); // max(32, 31.67) + 16.6667 = 48.6667 -> 49
+
+        var estConserva = previa.getEstudiantes().stream().filter(e -> "1201539".equals(e.getCodigoEstudiante())).findFirst().orElseThrow();
+        assertEquals(31, estConserva.getScoreBase());
+        assertEquals(35, estConserva.getScore()); // max(31, 31.33) + 3.3333 = 34.6633 -> 35
+    }
 }
